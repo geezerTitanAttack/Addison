@@ -96,6 +96,8 @@ function initializeSchema(db: DatabaseSync): void {
       equipment_number TEXT NOT NULL UNIQUE,
       description TEXT,
       maintenance_date TEXT,
+      rental_rate REAL,
+      rental_rate_unit TEXT NOT NULL DEFAULT 'Hourly',
       status TEXT NOT NULL DEFAULT 'Available',
       archived_at TEXT,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -155,4 +157,18 @@ function initializeSchema(db: DatabaseSync): void {
     CREATE INDEX IF NOT EXISTS idx_customer_employees_customer ON customer_employees(customer_id);
     CREATE INDEX IF NOT EXISTS idx_jobs_customer ON jobs(customer_id);
   `);
+
+  ensureColumn(db, "equipment", "rental_rate", "REAL");
+  ensureColumn(db, "equipment", "rental_rate_unit", "TEXT NOT NULL DEFAULT 'Hourly'");
+}
+
+function ensureColumn(
+  db: DatabaseSync,
+  table: string,
+  column: string,
+  definition: string
+): void {
+  const columns = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+  if (columns.some((item) => item.name === column)) return;
+  db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
 }

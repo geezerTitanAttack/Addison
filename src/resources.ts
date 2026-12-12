@@ -79,6 +79,8 @@ export const resources = {
       { name: "equipment_number", type: "text", required: true },
       { name: "description", type: "text" },
       { name: "maintenance_date", type: "date" },
+      { name: "rental_rate", type: "number" },
+      { name: "rental_rate_unit", type: "text", required: true },
       { name: "status", type: "text", required: true }
     ]
   },

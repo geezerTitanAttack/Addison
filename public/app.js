@@ -7,6 +7,8 @@ const resources = {
       ["equipment_number", "Equipment Number", "text", true],
       ["description", "Description", "textarea"],
       ["maintenance_date", "Maintenance Date", "date"],
+      ["rental_rate", "Rental Rate", "money"],
+      ["rental_rate_unit", "Rental Rate Unit", "select", true, ["Hourly", "Daily"]],
       ["status", "Status", "select", true, ["Available", "Rented", "Maintenance", "Retired"]]
     ]
   },
@@ -242,6 +244,12 @@ function formatValue(record, field) {
   const value = record[name];
   if (value === null || value === undefined || value === "") return "—";
   if (type === "number") return Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 });
+  if (type === "money") {
+    return Number(value).toLocaleString(undefined, {
+      style: "currency",
+      currency: "USD"
+    });
+  }
   if (source) {
     const sourceRecord = (optionCache[source] ?? []).find((item) => item.id === value);
     return sourceRecord?.[label] ?? String(value);
@@ -321,6 +329,10 @@ async function openDialog(record = null) {
       input = document.createElement("input");
       input.type = type;
       if (type === "number") input.step = "1";
+      if (type === "money") {
+        input.type = "text";
+        input.inputMode = "decimal";
+      }
     }
 
     input.id = `field-${name}`;
@@ -357,6 +369,7 @@ recordForm.addEventListener("submit", async (event) => {
     const raw = input.value.trim();
     if (raw === "") data[name] = null;
     else if (type === "number") data[name] = Number(raw);
+    else if (type === "money") data[name] = Number(raw);
     else if (type === "tel") data[name] = formatPhoneNumber(raw);
     else data[name] = raw;
   }
