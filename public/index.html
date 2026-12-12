@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Addison Equipment Rental</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="brand-mark">A</span>
+        <div>
+          <strong>Addison</strong>
+          <small>Equipment Rental</small>
+        </div>
+      </div>
+      <nav id="navigation" aria-label="Data groups"></nav>
+    </aside>
+
+    <main>
+      <header class="page-header">
+        <div>
+          <p class="eyebrow">Administrator workspace</p>
+          <h1 id="page-title">Equipment</h1>
+          <p id="page-description">Manage rental equipment records.</p>
+        </div>
+        <button id="add-button" class="button primary" type="button">Add record</button>
+      </header>
+
+      <section class="toolbar">
+        <label class="toggle">
+          <input id="show-archived" type="checkbox" />
+          <span>Show archived records</span>
+        </label>
+        <span id="record-count" class="count"></span>
+      </section>
+
+      <section class="card">
+        <div class="table-wrap">
+          <table>
+            <thead id="table-head"></thead>
+            <tbody id="table-body"></tbody>
+          </table>
+          <div id="empty-state" class="empty-state" hidden>
+            <strong>No records found</strong>
+            <span>Add a new record or change the archive filter.</span>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <dialog id="record-dialog">
+      <form id="record-form" method="dialog">
+        <div class="dialog-header">
+          <div>
+            <p class="eyebrow">Data record</p>
+            <h2 id="dialog-title">Add record</h2>
+          </div>
+          <button id="close-dialog" class="icon-button" type="button" aria-label="Close">&times;</button>
+        </div>
+        <div id="form-fields" class="form-grid"></div>
+        <div class="dialog-actions">
+          <button id="cancel-dialog" class="button secondary" type="button">Cancel</button>
+          <button class="button primary" type="submit">Save record</button>
+        </div>
+      </form>
+    </dialog>
+
+    <div id="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>

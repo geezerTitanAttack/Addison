@@ -1,0 +1,239 @@
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import express, { type NextFunction, type Request, type Response } from "express";
+import { closeDatabase, getDatabase } from "./database.ts";
+import {
+  isResourceName,
+  resources,
+  type ResourceColumn,
+  type ResourceName
+} from "./resources.ts";
+
+const app = express();
+const port = Number(process.env.PORT ?? 3000);
+const currentDirectory = dirname(fileURLToPath(import.meta.url));
+const publicDirectory = join(currentDirectory, "..", "public");
+const db = getDatabase();
+
+app.use(express.json({ limit: "1mb" }));
+app.use(express.static(publicDirectory));
+
+app.get("/api/health", (_request, response) => {
+  response.json({ status: "ok" });
+});
+
+app.get("/api/:resource", (request, response, next) => {
+  try {
+    const resource = getResource(request.params.resource);
+    const includeArchived = request.query.includeArchived === "true";
+    const archivedClause = includeArchived ? "" : " WHERE archived_at IS NULL";
+    const rows = db.prepare(
+      `SELECT * FROM ${resource.table}${archivedClause} ORDER BY created_at DESC`
+    ).all();
+    response.json(rows);
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post("/api/:resource", (request, response, next) => {
+  try {
+    const resource = getResource(request.params.resource);
+    const values = normalizeInput(resource.columns, request.body);
+    const columns = Object.keys(values);
+    const placeholders = columns.map(() => "?").join(", ");
+    const statement = db.prepare(
+      `INSERT INTO ${resource.table} (${columns.join(", ")}) VALUES (${placeholders})`
+    );
+    const result = statement.run(...columns.map((column) => values[column]));
+    const created = db.prepare(
+      `SELECT * FROM ${resource.table} WHERE id = ?`
+    ).get(result.lastInsertRowid);
+    response.status(201).json(created);
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.put("/api/:resource/:id", (request, response, next) => {
+  try {
+    const resource = getResource(request.params.resource);
+    const id = parseId(request.params.id);
+    const values = normalizeInput(resource.columns, request.body);
+    const assignments = Object.keys(values).map((column) => `${column} = ?`).join(", ");
+    const statement = db.prepare(
+      `UPDATE ${resource.table} SET ${assignments}, updated_at = CURRENT_TIMESTAMP WHERE id = ?`
+    );
+    const result = statement.run(
+      ...Object.keys(values).map((column) => values[column]),
+      id
+    );
+    if (result.changes === 0) {
+      response.status(404).json({ error: "Record not found" });
+      return;
+    }
+    const updated = db.prepare(
+      `SELECT * FROM ${resource.table} WHERE id = ?`
+    ).get(id);
+    response.json(updated);
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post("/api/:resource/:id/archive", (request, response, next) => {
+  try {
+    const resource = getResource(request.params.resource);
+    const id = parseId(request.params.id);
+    const result = db.prepare(
+      `UPDATE ${resource.table} SET archived_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?`
+    ).run(id);
+    if (result.changes === 0) {
+      response.status(404).json({ error: "Record not found" });
+      return;
+    }
+    response.json({ archived: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post("/api/:resource/:id/restore", (request, response, next) => {
+  try {
+    const resource = getResource(request.params.resource);
+    const id = parseId(request.params.id);
+    const result = db.prepare(
+      `UPDATE ${resource.table} SET archived_at = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?`
+    ).run(id);
+    if (result.changes === 0) {
+      response.status(404).json({ error: "Record not found" });
+      return;
+    }
+    response.json({ restored: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.delete("/api/:resource/:id", (request, response, next) => {
+  try {
+    const resource = getResource(request.params.resource);
+    const id = parseId(request.params.id);
+    const result = db.prepare(
+      `DELETE FROM ${resource.table} WHERE id = ?`
+    ).run(id);
+    if (result.changes === 0) {
+      response.status(404).json({ error: "Record not found" });
+      return;
+    }
+    response.status(204).end();
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.use((error: unknown, _request: Request, response: Response, _next: NextFunction) => {
+  if (error instanceof HttpError) {
+    response.status(error.status).json({ error: error.message });
+    return;
+  }
+  console.error(error);
+  response.status(500).json({ error: "The database request could not be completed" });
+});
+
+const server = app.listen(port, () => {
+  console.log(`Addison is running at http://localhost:${port}`);
+});
+
+function shutdown(): void {
+  server.close(() => {
+    closeDatabase();
+    process.exit(0);
+  });
+}
+
+process.once("SIGINT", shutdown);
+process.once("SIGTERM", shutdown);
+
+function getResource(value: string): (typeof resources)[ResourceName] {
+  if (!isResourceName(value)) {
+    throw new HttpError(404, "Unknown data group");
+  }
+  return resources[value];
+}
+
+function parseId(value: string): number {
+  const id = Number(value);
+  if (!Number.isInteger(id) || id < 1) {
+    throw new HttpError(400, "A valid record ID is required");
+  }
+  return id;
+}
+
+function normalizeInput(
+  columns: ResourceColumn[],
+  body: unknown
+): Record<string, string | number | null> {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    throw new HttpError(400, "A JSON object is required");
+  }
+
+  const input = body as Record<string, unknown>;
+  const values: Record<string, string | number | null> = {};
+
+  for (const column of columns) {
+    const rawValue = input[column.name];
+    if (column.required && (rawValue === undefined || rawValue === null || rawValue === "")) {
+      throw new HttpError(400, `${column.name} is required`);
+    }
+    if (rawValue === undefined || rawValue === null || rawValue === "") {
+      values[column.name] = null;
+      continue;
+    }
+    values[column.name] = normalizeColumn(column, rawValue);
+  }
+
+  return values;
+}
+
+function normalizeColumn(column: ResourceColumn, value: unknown): string | number {
+  if (column.type === "text" || column.type === "date") {
+    if (typeof value !== "string") {
+      throw new HttpError(400, `${column.name} must be text`);
+    }
+    return value.trim();
+  }
+
+  if (typeof value === "string" && value.trim() !== "") {
+    const parsed = Number(value);
+    if (column.type === "integer" && Number.isInteger(parsed)) {
+      return parsed;
+    }
+    if (column.type === "number" && Number.isFinite(parsed)) {
+      return parsed;
+    }
+  }
+
+  if (typeof value === "number") {
+    if (column.type === "integer" && Number.isInteger(value)) {
+      return value;
+    }
+    if (column.type === "number" && Number.isFinite(value)) {
+      return value;
+    }
+  }
+
+  throw new HttpError(400, `${column.name} has an invalid value`);
+}
+
+class HttpError extends Error {
+  readonly status: number;
+
+  constructor(
+    status: number,
+    message: string
+  ) {
+    super(message);
+    this.status = status;
+  }
+}
