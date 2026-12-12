@@ -249,6 +249,25 @@ function formatValue(record, field) {
   return String(value);
 }
 
+function formatPhoneNumber(value) {
+  const digits = String(value ?? "").replace(/\D/g, "");
+  if (!digits) return "";
+
+  const countryCode = digits.length > 10 ? digits.slice(0, -10) : "";
+  const nationalNumber = digits.length > 10 ? digits.slice(-10) : digits;
+  const areaCode = nationalNumber.slice(0, 3);
+  const exchange = nationalNumber.slice(3, 6);
+  const lineNumber = nationalNumber.slice(6, 10);
+
+  let formatted = "";
+  if (countryCode) formatted = `${countryCode} `;
+  if (areaCode) formatted += `(${areaCode}`;
+  if (nationalNumber.length >= 3) formatted += ") ";
+  if (exchange) formatted += exchange;
+  if (lineNumber) formatted += `-${lineNumber}`;
+  return formatted;
+}
+
 function actionButton(label, handler, danger = false) {
   const button = document.createElement("button");
   button.type = "button";
@@ -308,6 +327,12 @@ async function openDialog(record = null) {
     input.name = name;
     input.required = Boolean(required);
     if (record) input.value = record[name] ?? "";
+    if (type === "tel") {
+      input.value = formatPhoneNumber(input.value);
+      input.addEventListener("input", () => {
+        input.value = formatPhoneNumber(input.value);
+      });
+    }
     wrapper.append(input);
     formFields.append(wrapper);
   }
@@ -332,6 +357,7 @@ recordForm.addEventListener("submit", async (event) => {
     const raw = input.value.trim();
     if (raw === "") data[name] = null;
     else if (type === "number") data[name] = Number(raw);
+    else if (type === "tel") data[name] = formatPhoneNumber(raw);
     else data[name] = raw;
   }
 
