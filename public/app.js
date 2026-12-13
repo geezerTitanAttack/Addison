@@ -294,6 +294,9 @@ async function openDialog(record = null) {
 
   for (const field of config.fields) {
     const [name, label, type, required, choices, source, optionLabel] = field;
+    if (!record && currentResource === "employees" && name === "employee_number") {
+      continue;
+    }
     const wrapper = document.createElement("div");
     wrapper.className = `field${type === "textarea" ? " full" : ""}`;
     const labelElement = document.createElement("label");
@@ -367,6 +370,9 @@ recordForm.addEventListener("submit", async (event) => {
   const data = {};
   for (const field of resources[currentResource].fields) {
     const [name, , type] = field;
+    if (!id && currentResource === "employees" && name === "employee_number") {
+      continue;
+    }
     const input = recordForm.elements.namedItem(name);
     const raw = input.value.trim();
     if (raw === "") data[name] = null;
