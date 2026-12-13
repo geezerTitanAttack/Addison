@@ -16,7 +16,7 @@ export const resources = {
   employees: {
     table: "employees",
     columns: [
-      { name: "employee_number", type: "text", required: true },
+      { name: "employee_number", type: "text" },
       { name: "employee_first_name", type: "text", required: true },
       { name: "employee_last_name", type: "text", required: true },
       {
