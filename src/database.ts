@@ -24,6 +24,8 @@ function initializeSchema(db: DatabaseSync): void {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       employee_number TEXT NOT NULL UNIQUE,
       name TEXT NOT NULL,
+      employee_first_name TEXT NOT NULL,
+      employee_last_name TEXT NOT NULL,
       title TEXT,
       phone TEXT,
       email TEXT,
@@ -158,8 +160,21 @@ function initializeSchema(db: DatabaseSync): void {
     CREATE INDEX IF NOT EXISTS idx_jobs_customer ON jobs(customer_id);
   `);
 
+  ensureColumn(db, "employees", "employee_first_name", "TEXT NOT NULL DEFAULT ''");
+  ensureColumn(db, "employees", "employee_last_name", "TEXT NOT NULL DEFAULT ''");
+  migrateEmployeeNames(db);
   ensureColumn(db, "equipment", "rental_rate", "REAL");
   ensureColumn(db, "equipment", "rental_rate_unit", "TEXT NOT NULL DEFAULT 'Hourly'");
+}
+
+function migrateEmployeeNames(db: DatabaseSync): void {
+  db.exec(`
+    UPDATE employees
+    SET
+      employee_first_name = trim(substr(name, 1, instr(name || ' ', ' ') - 1)),
+      employee_last_name = trim(substr(name, instr(name || ' ', ' ') + 1))
+    WHERE employee_first_name = '' OR employee_last_name = '';
+  `);
 }
 
 function ensureColumn(

@@ -4,6 +4,7 @@ export type ResourceColumn = {
   name: string;
   type: ColumnType;
   required?: boolean;
+  combine?: string[];
 };
 
 export type ResourceConfig = {
@@ -16,7 +17,14 @@ export const resources = {
     table: "employees",
     columns: [
       { name: "employee_number", type: "text", required: true },
-      { name: "name", type: "text", required: true },
+      { name: "employee_first_name", type: "text", required: true },
+      { name: "employee_last_name", type: "text", required: true },
+      {
+        name: "name",
+        type: "text",
+        required: true,
+        combine: ["employee_first_name", "employee_last_name"]
+      },
       { name: "title", type: "text" },
       { name: "phone", type: "text" },
       { name: "email", type: "text" },

@@ -39,7 +39,10 @@ app.get("/api/:resource", (request, response, next) => {
 app.post("/api/:resource", (request, response, next) => {
   try {
     const resource = getResource(request.params.resource);
-    const values = normalizeInput(resource.columns, request.body);
+    const body = request.params.resource === "employees"
+      ? addGeneratedEmployeeNumber(request.body)
+      : request.body;
+    const values = normalizeInput(resource.columns, body);
     const columns = Object.keys(values);
     const placeholders = columns.map(() => "?").join(", ");
     const statement = db.prepare(
@@ -59,7 +62,19 @@ app.put("/api/:resource/:id", (request, response, next) => {
   try {
     const resource = getResource(request.params.resource);
     const id = parseId(request.params.id);
-    const values = normalizeInput(resource.columns, request.body);
+    const existing = request.params.resource === "employees"
+      ? db.prepare(
+          "SELECT employee_number, employee_last_name FROM employees WHERE id = ?"
+        ).get(id) as EmployeeNumberRecord | undefined
+      : undefined;
+    if (request.params.resource === "employees" && !existing) {
+      response.status(404).json({ error: "Record not found" });
+      return;
+    }
+    const body = request.params.resource === "employees"
+      ? addGeneratedEmployeeNumber(request.body, existing)
+      : request.body;
+    const values = normalizeInput(resource.columns, body);
     const assignments = Object.keys(values).map((column) => `${column} = ?`).join(", ");
     const statement = db.prepare(
       `UPDATE ${resource.table} SET ${assignments}, updated_at = CURRENT_TIMESTAMP WHERE id = ?`
@@ -182,7 +197,13 @@ function normalizeInput(
   const values: Record<string, string | number | null> = {};
 
   for (const column of columns) {
-    const rawValue = input[column.name];
+    const rawValue = column.combine
+      ? column.combine
+          .map((name) => input[name])
+          .filter((value): value is string => typeof value === "string")
+          .join(" ")
+          .trim()
+      : input[column.name];
     if (column.required && (rawValue === undefined || rawValue === null || rawValue === "")) {
       throw new HttpError(400, `${column.name} is required`);
     }
@@ -194,6 +215,51 @@ function normalizeInput(
   }
 
   return values;
+}
+
+type EmployeeNumberRecord = {
+  employee_number: string;
+  employee_last_name: string;
+};
+
+function addGeneratedEmployeeNumber(
+  body: unknown,
+  existing?: EmployeeNumberRecord
+): unknown {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return body;
+
+  const input = body as Record<string, unknown>;
+  const lastName = typeof input.employee_last_name === "string"
+    ? input.employee_last_name.trim()
+    : "";
+  if (!lastName) return body;
+
+  const employeeNumber = existing?.employee_last_name === lastName
+    ? existing.employee_number
+    : generateEmployeeNumber(lastName);
+  return { ...input, employee_number: employeeNumber };
+}
+
+function generateEmployeeNumber(lastName: string): string {
+  const prefix = lastName
+    .toUpperCase()
+    .replace(/[^A-Z]/g, "")
+    .slice(0, 3);
+  if (!prefix) {
+    throw new HttpError(400, "Employee last name must contain letters");
+  }
+
+  const rows = db.prepare(
+    "SELECT employee_number FROM employees WHERE substr(upper(employee_number), 1, ?) = ?"
+  ).all(prefix.length, prefix) as Array<{ employee_number: string }>;
+  let nextNumber = 1;
+  for (const row of rows) {
+    const match = row.employee_number.match(/^([A-Z]+)-(\d+)$/);
+    if (match?.[1] === prefix) {
+      nextNumber = Math.max(nextNumber, Number(match[2]) + 1);
+    }
+  }
+  return `${prefix}-${String(nextNumber).padStart(4, "0")}`;
 }
 
 function normalizeColumn(column: ResourceColumn, value: unknown): string | number {

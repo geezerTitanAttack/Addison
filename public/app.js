@@ -64,8 +64,9 @@ const resources = {
     title: "Employees",
     description: "Manage company employee records.",
     fields: [
-      ["employee_number", "Employee Number", "text", true],
-      ["name", "Employee Name", "text", true],
+      ["employee_number", "Employee Number", "text", false],
+      ["employee_first_name", "Employee First Name", "text", true],
+      ["employee_last_name", "Employee Last Name", "text", true],
       ["title", "Title", "text"],
       ["phone", "Phone", "tel"],
       ["email", "Email", "email"],
@@ -338,6 +339,7 @@ async function openDialog(record = null) {
     input.id = `field-${name}`;
     input.name = name;
     input.required = Boolean(required);
+    input.readOnly = currentResource === "employees" && name === "employee_number";
     if (record) input.value = record[name] ?? "";
     if (type === "tel") {
       input.value = formatPhoneNumber(input.value);
