@@ -17,9 +17,9 @@ const resources = {
     title: "Operators",
     description: "Manage operators and their current assignments.",
     fields: [
-      ["operator_number", "Operator Number", "text", true],
+      ["operator_number", "Operator Number", "select", true, null, "employees", ["employee_number", "name"], "employee_number", false, ["title", "Operator"]],
       ["operator_name", "Operator Name", "text", true],
-      ["default_equipment_number", "Default Equipment Number", "text"],
+      ["default_equipment_number", "Default Equipment Number", "select", false, null, "equipment", "equipment_number", "equipment_number"],
       ["current_job", "Current Job", "text"],
       ["current_status", "Current Status", "select", true, ["Available", "On Job", "Off Duty", "Unavailable"]]
     ]
@@ -55,6 +55,7 @@ const resources = {
     fields: [
       ["job_number", "Job Number", "text", true],
       ["job_description", "Job Description", "textarea"],
+      ["job_address", "Job Address", "textarea"],
       ["legal_description", "Legal Description", "textarea"],
       ["customer_id", "Job Customer", "select", false, null, "customers", "customer_name"]
     ]
@@ -130,6 +131,21 @@ const resources = {
       ["amount", "Amount", "number"],
       ["status", "Status", "select", true, ["Pending", "Filed", "Paid", "Overdue"]]
     ]
+  },
+  timesheets: {
+    group: "Administration",
+    title: "Timesheets",
+    description: "Track operator hours, jobs, and equipment rates.",
+    fields: [
+      ["work_date", "Date", "date", true],
+      ["operator_number", "Operator Number", "select", true, null, "operators", "operator_number", "operator_number", true],
+      ["operator_name", "Operator Name", "computed"],
+      ["job_number", "Job Number/Description", "select", true, null, "jobs", ["job_number", "job_description"], "job_number", true],
+      ["customer_name", "Customer Name", "computed"],
+      ["equipment_number", "Equipment", "select", true, null, "equipment", ["equipment_number", "description"], "equipment_number", true],
+      ["rate", "Rate", "money"],
+      ["hours", "Hours", "number"]
+    ]
   }
 };
 
@@ -192,6 +208,12 @@ async function loadRecords() {
     const response = await fetch(`/api/${currentResource}?includeArchived=${showArchived.checked}`);
     if (!response.ok) throw new Error(await readError(response));
     records = await response.json();
+    if (currentResource === "timesheets") {
+      await Promise.all(["operators", "jobs", "customers", "equipment"].map(loadOptions));
+    }
+    if (currentResource === "operators") {
+      await Promise.all(["employees", "equipment"].map(loadOptions));
+    }
     renderTable();
   } catch (error) {
     showToast(error.message);
@@ -241,8 +263,11 @@ function renderTable() {
 }
 
 function formatValue(record, field) {
-  const [name, , type, , choices, source, label] = field;
+  const [name, , type, , choices, source, label, valueField] = field;
   const value = record[name];
+  if (type === "computed" && currentResource === "timesheets") {
+    return getTimesheetLookupValue(record, name);
+  }
   if (value === null || value === undefined || value === "") return "—";
   if (type === "number") return Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 });
   if (type === "money") {
@@ -252,10 +277,30 @@ function formatValue(record, field) {
     });
   }
   if (source) {
-    const sourceRecord = (optionCache[source] ?? []).find((item) => item.id === value);
-    return sourceRecord?.[label] ?? String(value);
+    const sourceRecord = (optionCache[source] ?? []).find((item) =>
+      String(item[valueField] ?? item.id) === String(value)
+    );
+    if (sourceRecord) {
+      const labels = Array.isArray(label) ? label : [label];
+      return labels.map((fieldName) => sourceRecord[fieldName]).filter(Boolean).join(" - ");
+    }
   }
   return String(value);
+}
+
+function getTimesheetLookupValue(record, name) {
+  if (name === "operator_name") {
+    return optionCache.operators?.find(
+      (operator) => operator.operator_number === record.operator_number
+    )?.operator_name ?? "—";
+  }
+  if (name === "customer_name") {
+    const job = optionCache.jobs?.find((item) => item.job_number === record.job_number);
+    return optionCache.customers?.find(
+      (customer) => customer.id === job?.customer_id
+    )?.customer_name ?? "—";
+  }
+  return "—";
 }
 
 function formatPhoneNumber(value) {
@@ -293,7 +338,7 @@ async function openDialog(record = null) {
   formFields.replaceChildren();
 
   for (const field of config.fields) {
-    const [name, label, type, required, choices, source, optionLabel] = field;
+    const [name, label, type, required, choices, source, optionLabel, valueField, activeOnly, optionFilter] = field;
     if (!record && currentResource === "employees" && name === "employee_number") {
       continue;
     }
@@ -315,11 +360,31 @@ async function openDialog(record = null) {
       input.append(blank);
       if (source) {
         await loadOptions(source);
-        for (const option of optionCache[source]) {
+        const options = optionCache[source].filter((option) =>
+          (!activeOnly || !option.archived_at ||
+            String(option[valueField] ?? option.id) === String(record?.[name])) &&
+          (!optionFilter || option[optionFilter[0]] === optionFilter[1])
+        );
+        for (const option of options) {
           const optionElement = document.createElement("option");
-          optionElement.value = option.id;
-          optionElement.textContent = option[optionLabel] ?? `#${option.id}`;
+          optionElement.value = option[valueField] ?? option.id;
+          const labels = Array.isArray(optionLabel) ? optionLabel : [optionLabel];
+          optionElement.textContent = labels.map((fieldName) => option[fieldName])
+            .filter(Boolean).join(" - ") || `#${option.id}`;
           input.append(optionElement);
+        }
+        if (
+          currentResource === "operators" &&
+          name === "operator_number" &&
+          record &&
+          !options.some((option) =>
+            String(option[valueField] ?? option.id) === String(record[name])
+          )
+        ) {
+          const legacyOption = document.createElement("option");
+          legacyOption.value = record[name];
+          legacyOption.textContent = record[name];
+          input.append(legacyOption);
         }
       } else {
         for (const choice of choices) {
@@ -331,8 +396,10 @@ async function openDialog(record = null) {
       }
     } else {
       input = document.createElement("input");
-      input.type = type;
-      if (type === "number") input.step = "1";
+      input.type = type === "computed" ? "text" : type;
+      if (type === "number") {
+        input.step = currentResource === "timesheets" && name === "hours" ? "0.01" : "1";
+      }
       if (type === "money") {
         input.type = "text";
         input.inputMode = "decimal";
@@ -342,7 +409,10 @@ async function openDialog(record = null) {
     input.id = `field-${name}`;
     input.name = name;
     input.required = Boolean(required);
-    input.readOnly = currentResource === "employees" && name === "employee_number";
+    input.readOnly = type === "computed" ||
+      (currentResource === "timesheets" && type === "money") ||
+      (currentResource === "operators" && name === "operator_name") ||
+      (currentResource === "employees" && name === "employee_number");
     if (record) input.value = record[name] ?? "";
     if (type === "tel") {
       input.value = formatPhoneNumber(input.value);
@@ -354,7 +424,62 @@ async function openDialog(record = null) {
     formFields.append(wrapper);
   }
 
+  if (currentResource === "timesheets") {
+    setupTimesheetLookups(Boolean(record));
+  }
+  if (currentResource === "operators") {
+    setupOperatorLookups(Boolean(record));
+  }
   dialog.showModal();
+}
+
+function setupOperatorLookups(isEditing) {
+  const operatorNumber = document.querySelector("#field-operator_number");
+  const operatorName = document.querySelector("#field-operator_name");
+  const updateOperatorName = (preserveExisting = false) => {
+    const employee = optionCache.employees?.find((item) =>
+      item.title === "Operator" && item.employee_number === operatorNumber.value
+    );
+    if (employee) operatorName.value = employee.name ?? "";
+    else if (!preserveExisting) operatorName.value = "";
+  };
+
+  operatorNumber.addEventListener("change", () => updateOperatorName());
+  updateOperatorName(isEditing);
+}
+
+function setupTimesheetLookups(isEditing) {
+  const operatorNumber = document.querySelector("#field-operator_number");
+  const operatorName = document.querySelector("#field-operator_name");
+  const jobNumber = document.querySelector("#field-job_number");
+  const customerName = document.querySelector("#field-customer_name");
+  const equipmentNumber = document.querySelector("#field-equipment_number");
+  const rate = document.querySelector("#field-rate");
+
+  const updateOperator = () => {
+    operatorName.value = optionCache.operators?.find(
+      (operator) => operator.operator_number === operatorNumber.value
+    )?.operator_name ?? "";
+  };
+  const updateCustomer = () => {
+    const job = optionCache.jobs?.find((item) => item.job_number === jobNumber.value);
+    customerName.value = optionCache.customers?.find(
+      (customer) => customer.id === job?.customer_id
+    )?.customer_name ?? "";
+  };
+  const updateRate = () => {
+    const equipment = optionCache.equipment?.find(
+      (item) => item.equipment_number === equipmentNumber.value
+    );
+    rate.value = equipment?.rental_rate ?? "";
+  };
+
+  operatorNumber.addEventListener("change", updateOperator);
+  jobNumber.addEventListener("change", updateCustomer);
+  equipmentNumber.addEventListener("change", updateRate);
+  updateOperator();
+  updateCustomer();
+  if (!isEditing) updateRate();
 }
 
 async function loadOptions(source) {
@@ -393,6 +518,7 @@ recordForm.addEventListener("submit", async (event) => {
     );
     if (!response.ok) throw new Error(await readError(response));
     dialog.close();
+    optionCache = {};
     await loadRecords();
     showToast(id ? "Record updated" : "Record added");
   } catch (error) {
@@ -404,6 +530,7 @@ async function changeArchive(id, action) {
   try {
     const response = await fetch(`/api/${currentResource}/${id}/${action}`, { method: "POST" });
     if (!response.ok) throw new Error(await readError(response));
+    optionCache = {};
     await loadRecords();
     showToast(action === "archive" ? "Record archived" : "Record restored");
   } catch (error) {
@@ -416,6 +543,7 @@ async function deleteRecord(id) {
   try {
     const response = await fetch(`/api/${currentResource}/${id}`, { method: "DELETE" });
     if (!response.ok) throw new Error(await readError(response));
+    optionCache = {};
     await loadRecords();
     showToast("Record deleted");
   } catch (error) {

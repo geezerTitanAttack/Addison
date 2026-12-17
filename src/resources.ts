@@ -127,8 +127,20 @@ export const resources = {
     columns: [
       { name: "job_number", type: "text", required: true },
       { name: "job_description", type: "text" },
+      { name: "job_address", type: "text" },
       { name: "legal_description", type: "text" },
       { name: "customer_id", type: "integer" }
+    ]
+  },
+  timesheets: {
+    table: "timesheets",
+    columns: [
+      { name: "work_date", type: "date", required: true },
+      { name: "operator_number", type: "text", required: true },
+      { name: "job_number", type: "text", required: true },
+      { name: "equipment_number", type: "text", required: true },
+      { name: "rate", type: "number" },
+      { name: "hours", type: "number" }
     ]
   }
 } satisfies Record<string, ResourceConfig>;

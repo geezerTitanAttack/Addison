@@ -146,8 +146,22 @@ function initializeSchema(db: DatabaseSync): void {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       job_number TEXT NOT NULL UNIQUE,
       job_description TEXT,
+      job_address TEXT,
       legal_description TEXT,
       customer_id INTEGER REFERENCES customers(id) ON DELETE SET NULL,
+      archived_at TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS timesheets (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      work_date TEXT NOT NULL,
+      operator_number TEXT NOT NULL,
+      job_number TEXT NOT NULL,
+      equipment_number TEXT NOT NULL,
+      rate REAL,
+      hours REAL,
       archived_at TEXT,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -165,6 +179,7 @@ function initializeSchema(db: DatabaseSync): void {
   migrateEmployeeNames(db);
   ensureColumn(db, "equipment", "rental_rate", "REAL");
   ensureColumn(db, "equipment", "rental_rate_unit", "TEXT NOT NULL DEFAULT 'Hourly'");
+  ensureColumn(db, "jobs", "job_address", "TEXT");
 }
 
 function migrateEmployeeNames(db: DatabaseSync): void {

@@ -15,5 +15,6 @@ stores all records in SQLite.
 ## Data groups
 
 The administrator interface includes Employees, Payroll, Invoices, Accounts Payable,
-Federal, Equipment, Operators, Customers, Customer Employees, and Jobs. Records can
-be added, edited, archived/restored, or permanently deleted.
+Federal, Timesheets, Equipment, Operators, Customers, Customer Employees, and Jobs.
+Timesheet entries use active operators, jobs, and equipment to populate related
+details. Records can be added, edited, archived/restored, or permanently deleted.
