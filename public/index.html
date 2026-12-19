@@ -2,69 +2,138 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Addison Equipment Rental</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#17283f" />
+    <title>AER Time</title>
     <link rel="stylesheet" href="/styles.css" />
-    <script src="/app.js?v=operator-lookups" defer></script>
+    <script src="/app.js" defer></script>
   </head>
   <body>
-    <aside class="sidebar">
-      <div class="brand">
-        <span class="brand-mark">A</span>
-        <div>
-          <strong>Addison</strong>
-          <small>Equipment Rental</small>
+    <div class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="/" aria-label="AER Time home">
+          <span class="brand-mark"><span>AER</span></span>
+        </a>
+        <div class="operator">
+          <button class="operator-avatar" type="button" aria-label="Open profile">JM</button>
         </div>
-      </div>
-      <nav id="navigation" aria-label="Data groups"></nav>
-    </aside>
-
-    <main>
-      <header class="page-header">
-        <div>
-          <p class="eyebrow">Administrator workspace</p>
-          <h1 id="page-title">Equipment</h1>
-          <p id="page-description">Manage rental equipment records.</p>
-        </div>
-        <button id="add-button" class="button primary" type="button">Add record</button>
       </header>
 
-      <section class="toolbar">
-        <label class="toggle">
-          <input id="show-archived" type="checkbox" />
-          <span>Show archived records</span>
-        </label>
-        <span id="record-count" class="count"></span>
-      </section>
-
-      <section class="card">
-        <div class="table-wrap">
-          <table>
-            <thead id="table-head"></thead>
-            <tbody id="table-body"></tbody>
-          </table>
-          <div id="empty-state" class="empty-state" hidden>
-            <strong>No records found</strong>
-            <span>Add a new record or change the archive filter.</span>
+      <main>
+        <section class="title-row">
+          <div>
+            <p class="eyebrow">Timesheet</p>
+            <h1>My time</h1>
           </div>
-        </div>
-      </section>
-    </main>
+          <button class="icon-button" id="calendar-button" type="button" aria-label="Choose date">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2v3M17 2v3M3.5 9h17M5.5 4h13A2.5 2.5 0 0 1 21 6.5v12a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 18.5v-12A2.5 2.5 0 0 1 5.5 4Z"/></svg>
+          </button>
+          <input id="calendar-input" class="calendar-input" type="date" aria-label="Choose date" />
+        </section>
 
-    <dialog id="record-dialog">
-      <form id="record-form" method="dialog">
+        <section class="period-card" aria-label="Work period summary">
+          <button id="previous-week" class="period-arrow" type="button" aria-label="Previous week">&#8249;</button>
+          <div class="period-copy">
+            <span id="period-label">This week</span>
+            <strong id="period-dates"></strong>
+          </div>
+          <button id="next-week" class="period-arrow" type="button" aria-label="Next week">&#8250;</button>
+        </section>
+
+        <section class="summary-grid">
+          <article class="summary-card">
+            <span>Hours</span>
+            <strong id="total-hours">0.0</strong>
+            <small>this week</small>
+          </article>
+          <article class="summary-card earnings">
+            <span>Estimated</span>
+            <strong id="total-earnings">$0</strong>
+            <small>gross pay</small>
+          </article>
+        </section>
+
+        <section class="week-strip" id="week-strip" aria-label="Days in selected week"></section>
+
+        <section class="entries-section">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">Selected day</p>
+              <h2 id="selected-date-label">Today</h2>
+            </div>
+            <span id="entry-count" class="entry-count">0 entries</span>
+          </div>
+          <div id="entries" class="entries"></div>
+          <div id="empty-state" class="empty-state" hidden>
+            <div class="empty-icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg>
+            </div>
+            <strong>No time logged</strong>
+            <span>Add your first entry for this day.</span>
+          </div>
+        </section>
+      </main>
+
+      <button class="fab" id="add-entry" type="button" aria-label="Add timesheet entry">
+        <span aria-hidden="true">+</span>
+        <span>Add time</span>
+      </button>
+
+      <nav class="bottom-nav" aria-label="Primary navigation">
+        <button class="nav-item active" type="button" data-view="timesheets">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg>
+          <span>Time</span>
+        </button>
+        <button class="nav-item" type="button" data-view="jobs">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21V8l9-5 9 5v13M7 21v-8h10v8M7 17h10"/></svg>
+          <span>Jobs</span>
+        </button>
+        <button class="nav-item" type="button" data-view="equipment">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18M5 18V9h10v9M15 13h4l2 5M7 9l2-4h6l2 4M8 21h.01M17 21h.01"/></svg>
+          <span>Equipment</span>
+        </button>
+      </nav>
+    </div>
+
+    <dialog id="entry-dialog">
+      <form id="entry-form" method="dialog">
+        <div class="sheet-grip" aria-hidden="true"></div>
         <div class="dialog-header">
           <div>
-            <p class="eyebrow">Data record</p>
-            <h2 id="dialog-title">Add record</h2>
+            <p class="eyebrow">Timesheet</p>
+            <h2>Add time entry</h2>
           </div>
-          <button id="close-dialog" class="icon-button" type="button" aria-label="Close">&times;</button>
+          <button id="close-dialog" class="close-button" type="button" aria-label="Close">&times;</button>
         </div>
-        <div id="form-fields" class="form-grid"></div>
-        <div class="dialog-actions">
-          <button id="cancel-dialog" class="button secondary" type="button">Cancel</button>
-          <button class="button primary" type="submit">Save record</button>
+
+        <div class="form-grid">
+          <label class="field full">
+            <span>Date</span>
+            <input id="field-work_date" name="work_date" type="date" required />
+          </label>
+          <label class="field full">
+            <span>Operator</span>
+            <select id="field-operator_number" name="operator_number" required></select>
+          </label>
+          <label class="field full">
+            <span>Job</span>
+            <select id="field-job_number" name="job_number" required></select>
+          </label>
+          <label class="field full">
+            <span>Equipment</span>
+            <select id="field-equipment_number" name="equipment_number" required></select>
+          </label>
+          <label class="field">
+            <span>Hours</span>
+            <input id="field-hours" name="hours" type="number" min="0.25" step="0.25" inputmode="decimal" placeholder="8.0" required />
+          </label>
+          <label class="field">
+            <span>Rate</span>
+            <input id="field-rate" name="rate" type="text" inputmode="decimal" required />
+          </label>
         </div>
+
+        <button class="submit-button" type="submit">Save entry</button>
       </form>
     </dialog>
 
