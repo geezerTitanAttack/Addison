@@ -23,6 +23,46 @@ app.get("/api/health", (_request, response) => {
   response.json({ status: "ok" });
 });
 
+app.post("/api/auth/operator", (request, response, next) => {
+  try {
+    if (!request.body || typeof request.body !== "object" || Array.isArray(request.body)) {
+      throw new HttpError(400, "A JSON object is required");
+    }
+
+    const input = request.body as Record<string, unknown>;
+    const phone = typeof input.phone === "string"
+      ? input.phone.replace(/\D/g, "")
+      : "";
+    const pin = typeof input.pin === "string" ? input.pin.trim() : "";
+    if (!phone || !/^\d{6}$/.test(pin)) {
+      throw new HttpError(400, "Phone number and a six-digit PIN are required");
+    }
+
+    const operators = db.prepare(
+      "SELECT * FROM operators WHERE archived_at IS NULL"
+    ).all() as Array<Record<string, unknown>>;
+    const operator = operators.find((row) =>
+      String(row.operator_phone_number ?? "").replace(/\D/g, "") === phone &&
+      String(row.password_pin ?? "") === pin
+    );
+
+    if (!operator) {
+      response.status(401).json({ error: "The phone number or PIN is incorrect" });
+      return;
+    }
+
+    response.json({
+      operator_number: operator.operator_number,
+      operator_name: operator.operator_name,
+      default_equipment_number: operator.default_equipment_number,
+      current_job: operator.current_job,
+      current_status: operator.current_status
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
 app.get("/api/:resource", (request, response, next) => {
   try {
     const resource = getResource(request.params.resource);

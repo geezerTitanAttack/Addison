@@ -1,49 +1,47 @@
-const dialog = document.querySelector("#entry-dialog");
-const form = document.querySelector("#entry-form");
-const entriesElement = document.querySelector("#entries");
-const emptyState = document.querySelector("#empty-state");
-const weekStrip = document.querySelector("#week-strip");
+const phone = document.querySelector(".phone");
+const signInScreen = document.querySelector("#sign-in-screen");
+const formScreen = document.querySelector("#form-screen");
+const reviewScreen = document.querySelector("#review-screen");
+const entryForm = document.querySelector("#entry-form");
 const toast = document.querySelector("#toast");
-const calendarInput = document.querySelector("#calendar-input");
+const canvas = document.querySelector("#signature-pad");
+const context = canvas.getContext("2d");
+const consent = document.querySelector("#authorization-consent");
+const submitButton = document.querySelector("#submit-entry");
 
-let timesheets = [];
-let operators = [];
-let jobs = [];
-let equipment = [];
-let customers = [];
-let selectedDate = toDateKey(new Date());
+let lookup = { operators: [], jobs: [], equipment: [] };
+let signed = false;
+let drawing = false;
+let entry = null;
+let signedOperator = null;
 
 initialize();
 
 async function initialize() {
-  await Promise.all([loadTimesheets(), loadLookupOptions()]);
-  if (timesheets.length) {
-    const latest = timesheets
-      .map((entry) => entry.work_date)
-      .filter(Boolean)
-      .sort()
-      .at(-1);
-    if (latest) selectedDate = latest;
-  }
-  setupDialogOptions();
+  updateStatusTime();
+  window.setInterval(updateStatusTime, 30000);
+  setupSignaturePad();
+  await loadLookups();
+  setupLookupLinks();
   bindEvents();
-  render();
+  showSignIn();
 }
 
-async function loadTimesheets() {
-  const response = await fetch("/api/timesheets?includeArchived=false");
-  if (!response.ok) throw new Error(await readError(response));
-  timesheets = await response.json();
+function updateStatusTime() {
+  document.querySelector("#status-time").textContent =
+    new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 }
 
-async function loadLookupOptions() {
-  const [operatorRows, jobRows, equipmentRows, customerRows] = await Promise.all(
-    ["operators", "jobs", "equipment", "customers"].map(loadResource)
-  );
-  operators = operatorRows;
-  jobs = jobRows;
-  equipment = equipmentRows;
-  customers = customerRows;
+async function loadLookups() {
+  try {
+    lookup = {
+      operators: await loadResource("operators"),
+      jobs: await loadResource("jobs"),
+      equipment: await loadResource("equipment")
+    };
+  } catch (error) {
+    showToast(error.message);
+  }
 }
 
 async function loadResource(resource) {
@@ -52,239 +50,286 @@ async function loadResource(resource) {
   return response.json();
 }
 
-function bindEvents() {
-  document.querySelector("#add-entry").addEventListener("click", openDialog);
-  document.querySelector("#close-dialog").addEventListener("click", () => dialog.close());
-  document.querySelector("#previous-week").addEventListener("click", () => shiftWeek(-7));
-  document.querySelector("#next-week").addEventListener("click", () => shiftWeek(7));
-  document.querySelector("#calendar-button").addEventListener("click", () => {
-    calendarInput.showPicker?.();
-    calendarInput.click();
-  });
-  calendarInput.addEventListener("change", () => {
-    if (calendarInput.value) {
-      selectedDate = calendarInput.value;
-      render();
+function setupLookupLinks() {
+  fillDataList("operator-options", lookup.operators, "operator_name");
+  fillDataList("equipment-options", lookup.equipment, "equipment_number");
+  fillDataList("job-options", lookup.jobs, "job_number");
+
+  document.querySelector("#operator_name").addEventListener("change", () => {
+    const operator = lookup.operators.find(
+      (item) => item.operator_name === document.querySelector("#operator_name").value
+    );
+    if (operator?.default_equipment_number) {
+      document.querySelector("#equipment_number").value = operator.default_equipment_number;
+      updateEquipmentDescription();
     }
   });
 
-  document.querySelectorAll(".nav-item").forEach((button) => {
-    button.addEventListener("click", () => {
-      document.querySelectorAll(".nav-item").forEach((item) => item.classList.remove("active"));
-      button.classList.add("active");
-      if (button.dataset.view !== "timesheets") {
-        showToast(`${button.textContent.trim()} view is managed in the admin workspace`);
+  document.querySelector("#equipment_number").addEventListener("change", updateEquipmentDescription);
+  document.querySelector("#job_number").addEventListener("change", updateJobDescription);
+}
+
+function fillDataList(id, rows, field) {
+  const list = document.querySelector(`#${id}`);
+  list.replaceChildren();
+  for (const row of rows) {
+    if (!row[field]) continue;
+    const option = document.createElement("option");
+    option.value = row[field];
+    list.append(option);
+  }
+}
+
+function setupPinInputs() {
+  const digits = Array.from(document.querySelectorAll(".pin-digit"));
+  digits.forEach((digit, index) => {
+    digit.addEventListener("input", () => {
+      digit.value = digit.value.replace(/\D/g, "").slice(-1);
+      if (digit.value && index < digits.length - 1) digits[index + 1].focus();
+    });
+    digit.addEventListener("keydown", (event) => {
+      if (event.key === "Backspace" && !digit.value && index > 0) {
+        digits[index - 1].focus();
       }
     });
   });
-
-  form.addEventListener("submit", saveEntry);
-  document.querySelector("#field-equipment_number").addEventListener("change", updateRate);
-  dialog.addEventListener("click", (event) => {
-    if (event.target === dialog) dialog.close();
+  document.querySelector("#sign-in-phone").addEventListener("input", (event) => {
+    event.target.value = formatPhoneInput(event.target.value);
   });
 }
 
-function setupDialogOptions() {
-  const operatorSelect = document.querySelector("#field-operator_number");
-  const jobSelect = document.querySelector("#field-job_number");
-  const equipmentSelect = document.querySelector("#field-equipment_number");
-
-  fillSelect(
-    operatorSelect,
-    operators,
-    "operator_number",
-    (operator) => `${operator.operator_number} - ${operator.operator_name}`
-  );
-  fillSelect(
-    jobSelect,
-    jobs,
-    "job_number",
-    (job) => `${job.job_number}${job.job_description ? ` - ${job.job_description}` : ""}`
-  );
-  fillSelect(
-    equipmentSelect,
-    equipment,
-    "equipment_number",
-    (item) => `${item.equipment_number}${item.description ? ` - ${item.description}` : ""}`
-  );
-}
-
-function fillSelect(select, rows, valueField, labelFunction) {
-  select.replaceChildren();
-  const blank = new Option("Select...", "");
-  select.append(blank);
-  rows.forEach((row) => {
-    select.append(new Option(labelFunction(row), row[valueField]));
-  });
-}
-
-function openDialog() {
-  form.reset();
-  document.querySelector("#field-work_date").value = selectedDate;
-  if (operators[0]) document.querySelector("#field-operator_number").value = operators[0].operator_number;
-  if (jobs[0]) document.querySelector("#field-job_number").value = jobs[0].job_number;
-  if (equipment[0]) {
-    document.querySelector("#field-equipment_number").value = equipment[0].equipment_number;
-  }
-  document.querySelector("#field-hours").value = "";
-  updateRate();
-  dialog.showModal();
-}
-
-function updateRate() {
-  const equipmentNumber = document.querySelector("#field-equipment_number").value;
-  const item = equipment.find((row) => row.equipment_number === equipmentNumber);
-  document.querySelector("#field-rate").value = item?.rental_rate ?? "";
-}
-
-async function saveEntry(event) {
+async function signIn(event) {
   event.preventDefault();
-  const data = {
-    work_date: document.querySelector("#field-work_date").value,
-    operator_number: document.querySelector("#field-operator_number").value,
-    job_number: document.querySelector("#field-job_number").value,
-    equipment_number: document.querySelector("#field-equipment_number").value,
-    rate: Number(document.querySelector("#field-rate").value),
-    hours: Number(document.querySelector("#field-hours").value)
-  };
-
-  if (!data.operator_number || !data.job_number || !data.equipment_number) {
-    showToast("Choose an operator, job, and equipment");
+  const phone = document.querySelector("#sign-in-phone").value;
+  const pin = Array.from(document.querySelectorAll(".pin-digit"))
+    .map((digit) => digit.value)
+    .join("");
+  if (!/^\d{10}$/.test(phone.replace(/\D/g, "")) || !/^\d{6}$/.test(pin)) {
+    showToast("Enter a 10-digit phone number and 6-digit PIN");
     return;
   }
+
+  const signInButton = document.querySelector("#sign-in-button");
+  signInButton.disabled = true;
+  signInButton.textContent = "Signing in...";
+  try {
+    const response = await fetch("/api/auth/operator", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ phone, pin })
+    });
+    if (!response.ok) throw new Error(await readError(response));
+    signedOperator = await response.json();
+    document.querySelector("#operator_name").value = signedOperator.operator_name ?? "";
+    if (signedOperator.default_equipment_number) {
+      document.querySelector("#equipment_number").value =
+        signedOperator.default_equipment_number;
+      updateEquipmentDescription();
+    }
+    if (signedOperator.current_job) {
+      document.querySelector("#job_number").value = signedOperator.current_job;
+      updateJobDescription();
+    }
+    showForm();
+    showToast(`Welcome, ${signedOperator.operator_name}`);
+  } catch (error) {
+    showToast(error.message);
+  } finally {
+    signInButton.disabled = false;
+    signInButton.textContent = "Sign in";
+  }
+}
+
+function showSignIn() {
+  signInScreen.hidden = false;
+  formScreen.hidden = true;
+  reviewScreen.hidden = true;
+  phone.dataset.view = "signin";
+}
+
+function updateEquipmentDescription() {
+  const equipmentNumber = document.querySelector("#equipment_number").value.trim();
+  const item = lookup.equipment.find((row) => row.equipment_number === equipmentNumber);
+  if (item?.description) {
+    document.querySelector("#equipment_description").value = item.description;
+  }
+}
+
+function updateJobDescription() {
+  const jobNumber = document.querySelector("#job_number").value.trim();
+  const item = lookup.jobs.find((row) => row.job_number === jobNumber);
+  if (item?.job_description) {
+    document.querySelector("#job_description").value = item.job_description;
+  }
+}
+
+function bindEvents() {
+  setupPinInputs();
+  document.querySelector("#sign-in-form").addEventListener("submit", signIn);
+  document.querySelector("#forgot-pin").addEventListener("click", () => {
+    showToast("Call Corey at 909.822.8282");
+  });
+  entryForm.onsubmit = (event) => {
+    event.preventDefault();
+    prepareReview();
+  };
+  document.querySelector("#edit-details").addEventListener("click", showForm);
+  document.querySelector("#clear-signature").addEventListener("click", clearSignature);
+  consent.addEventListener("change", updateSubmitState);
+  submitButton.addEventListener("click", submitEntry);
+}
+
+function prepareReview() {
+  if (!entryForm.reportValidity()) return;
+  const operatorName = document.querySelector("#operator_name").value.trim();
+  const operator = signedOperator ??
+    lookup.operators.find((item) => item.operator_name === operatorName);
+  entry = {
+    work_date: toDateKey(new Date()),
+    operator_number: operator?.operator_number ?? operatorName,
+    job_number: document.querySelector("#job_number").value.trim(),
+    equipment_number: document.querySelector("#equipment_number").value.trim(),
+    rate: lookup.equipment.find(
+      (item) => item.equipment_number === document.querySelector("#equipment_number").value.trim()
+    )?.rental_rate ?? 0,
+    hours: Number(document.querySelector("#hours").value)
+  };
+
+  document.querySelector("#review-hours").textContent =
+    `${Number(entry.hours).toFixed(2)} hrs`;
+  document.querySelector("#review-equipment-number").textContent = entry.equipment_number;
+  document.querySelector("#review-operator").textContent = operatorName;
+  document.querySelector("#review-job-number").textContent = entry.job_number;
+  document.querySelector("#review-equipment-description").textContent =
+    document.querySelector("#equipment_description").value.trim();
+  document.querySelector("#review-job-description").textContent =
+    document.querySelector("#job_description").value.trim();
+
+  showReview();
+}
+
+function showReview() {
+  signInScreen.hidden = true;
+  formScreen.hidden = true;
+  reviewScreen.hidden = false;
+  phone.dataset.view = "review";
+  consent.checked = false;
+  clearSignature();
+  window.scrollTo(0, 0);
+}
+
+function showForm() {
+  signInScreen.hidden = true;
+  reviewScreen.hidden = true;
+  formScreen.hidden = false;
+  phone.dataset.view = "form";
+  window.scrollTo(0, 0);
+}
+
+function setupSignaturePad() {
+  context.strokeStyle = "#1f2633";
+  context.lineWidth = 2;
+  context.lineCap = "round";
+  context.lineJoin = "round";
+  drawBaseline();
+
+  const point = (event) => {
+    const rect = canvas.getBoundingClientRect();
+    const source = event.touches?.[0] ?? event;
+    return {
+      x: (source.clientX - rect.left) * (canvas.width / rect.width),
+      y: (source.clientY - rect.top) * (canvas.height / rect.height)
+    };
+  };
+
+  canvas.addEventListener("pointerdown", (event) => {
+    drawing = true;
+    canvas.setPointerCapture?.(event.pointerId);
+    const start = point(event);
+    context.beginPath();
+    context.moveTo(start.x, start.y);
+  });
+  canvas.addEventListener("pointermove", (event) => {
+    if (!drawing) return;
+    const next = point(event);
+    context.lineTo(next.x, next.y);
+    context.stroke();
+  });
+  canvas.addEventListener("pointerup", () => {
+    drawing = false;
+    signed = hasSignature();
+    updateSubmitState();
+  });
+  canvas.addEventListener("pointerleave", () => { drawing = false; });
+}
+
+function drawBaseline() {
+  context.beginPath();
+  context.moveTo(16, 98);
+  context.lineTo(canvas.width - 16, 98);
+  context.strokeStyle = "#c9cfd9";
+  context.lineWidth = 1;
+  context.stroke();
+  context.strokeStyle = "#1f2633";
+  context.lineWidth = 2;
+}
+
+function clearSignature() {
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  drawBaseline();
+  signed = false;
+  updateSubmitState();
+}
+
+function hasSignature() {
+  const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+  for (let index = 0; index < pixels.length; index += 4) {
+    if (pixels[index + 3] !== 0 && !(pixels[index] > 190 && pixels[index + 1] > 190 && pixels[index + 2] > 190)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function updateSubmitState() {
+  submitButton.disabled = !(consent.checked && signed);
+}
+
+function formatPhoneInput(value) {
+  const digits = String(value).replace(/\D/g, "").slice(0, 10);
+  if (digits.length < 4) return digits;
+  if (digits.length < 7) return `(${digits.slice(0, 3)}) ${digits.slice(3)}`;
+  return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
+}
+
+async function submitEntry() {
+  if (!entry || submitButton.disabled) return;
+  if (!signedOperator) {
+    showSignIn();
+    showToast("Sign in before submitting time");
+    return;
+  }
+  submitButton.disabled = true;
+  submitButton.textContent = "Saving...";
 
   try {
     const response = await fetch("/api/timesheets", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(data)
+      body: JSON.stringify(entry)
     });
     if (!response.ok) throw new Error(await readError(response));
-    const created = await response.json();
-    timesheets.unshift(created);
-    selectedDate = created.work_date;
-    dialog.close();
-    render();
-    showToast("Time entry saved");
+    showToast("Time entry recorded");
+    entryForm.reset();
+    consent.checked = false;
+    clearSignature();
+    window.setTimeout(showForm, 700);
   } catch (error) {
     showToast(error.message);
+  } finally {
+    submitButton.textContent = "Submit";
+    updateSubmitState();
   }
-}
-
-function render() {
-  renderPeriod();
-  renderWeek();
-  renderEntries();
-  renderSummary();
-}
-
-function renderPeriod() {
-  const selected = parseDate(selectedDate);
-  const weekStart = startOfWeek(selected);
-  const weekEnd = addDays(weekStart, 6);
-  document.querySelector("#period-dates").textContent =
-    `${formatShortDate(weekStart)} - ${formatShortDate(weekEnd)}`;
-
-  const today = new Date();
-  document.querySelector("#period-label").textContent =
-    weekStart.getTime() === startOfWeek(today).getTime() ? "This week" : "Selected week";
-  calendarInput.value = selectedDate;
-}
-
-function renderWeek() {
-  weekStrip.replaceChildren();
-  const start = startOfWeek(parseDate(selectedDate));
-  for (let index = 0; index < 7; index++) {
-    const date = addDays(start, index);
-    const key = toDateKey(date);
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = `day-button${key === selectedDate ? " active" : ""}`;
-    button.dataset.date = key;
-    button.innerHTML = `<span>${date.toLocaleDateString("en-US", { weekday: "short" }).slice(0, 2)}</span><strong>${date.getDate()}</strong>`;
-    button.addEventListener("click", () => {
-      selectedDate = key;
-      render();
-    });
-    weekStrip.append(button);
-  }
-}
-
-function renderEntries() {
-  const dayEntries = timesheets.filter((entry) => entry.work_date === selectedDate);
-  entriesElement.replaceChildren();
-  document.querySelector("#entry-count").textContent =
-    `${dayEntries.length} ${dayEntries.length === 1 ? "entry" : "entries"}`;
-  document.querySelector("#selected-date-label").textContent = formatSelectedDate(selectedDate);
-  emptyState.hidden = dayEntries.length > 0;
-
-  dayEntries.forEach((entry) => {
-    const job = jobs.find((row) => row.job_number === entry.job_number);
-    const customer = customers.find((row) => row.id === job?.customer_id);
-    const item = equipment.find((row) => row.equipment_number === entry.equipment_number);
-    const card = document.createElement("article");
-    card.className = "entry-card";
-    card.innerHTML = `
-      <div class="entry-accent"></div>
-      <div class="entry-main">
-        <strong class="entry-job">${escapeHtml(job?.job_number ?? entry.job_number)}</strong>
-        <span class="entry-description">${escapeHtml(job?.job_description || customer?.customer_name || "Timesheet entry")}</span>
-        <div class="entry-meta">
-          <span>${escapeHtml(item?.description || entry.equipment_number)}</span>
-          <span class="entry-divider">/</span>
-          <b>${formatCurrency(entry.rate)} / hr</b>
-        </div>
-      </div>
-      <div class="entry-hours">
-        <strong>${Number(entry.hours ?? 0).toFixed(1)}</strong>
-        <span>hours</span>
-      </div>
-    `;
-    entriesElement.append(card);
-  });
-}
-
-function renderSummary() {
-  const start = startOfWeek(parseDate(selectedDate));
-  const end = addDays(start, 7);
-  const weekEntries = timesheets.filter((entry) => {
-    const date = parseDate(entry.work_date);
-    return date >= start && date < end;
-  });
-  const hours = weekEntries.reduce((sum, entry) => sum + Number(entry.hours || 0), 0);
-  const earnings = weekEntries.reduce(
-    (sum, entry) => sum + Number(entry.hours || 0) * Number(entry.rate || 0),
-    0
-  );
-  document.querySelector("#total-hours").textContent = hours.toFixed(1);
-  document.querySelector("#total-earnings").textContent =
-    earnings.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
-}
-
-function shiftWeek(days) {
-  selectedDate = toDateKey(addDays(parseDate(selectedDate), days));
-  render();
-}
-
-function startOfWeek(date) {
-  const result = new Date(date);
-  const day = result.getDay();
-  const difference = day === 0 ? -6 : 1 - day;
-  result.setDate(result.getDate() + difference);
-  result.setHours(0, 0, 0, 0);
-  return result;
-}
-
-function addDays(date, days) {
-  const result = new Date(date);
-  result.setDate(result.getDate() + days);
-  return result;
-}
-
-function parseDate(value) {
-  const [year, month, day] = value.split("-").map(Number);
-  return new Date(year, month - 1, day);
 }
 
 function toDateKey(date) {
@@ -292,31 +337,6 @@ function toDateKey(date) {
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
-}
-
-function formatShortDate(date) {
-  return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-}
-
-function formatSelectedDate(value) {
-  const date = parseDate(value);
-  const today = toDateKey(new Date());
-  if (value === today) return "Today";
-  return date.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });
-}
-
-function formatCurrency(value) {
-  return Number(value || 0).toLocaleString("en-US", {
-    style: "currency",
-    currency: "USD",
-    maximumFractionDigits: 0
-  });
-}
-
-function escapeHtml(value) {
-  const element = document.createElement("span");
-  element.textContent = String(value);
-  return element.innerHTML;
 }
 
 async function readError(response) {
