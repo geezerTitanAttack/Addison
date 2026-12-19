@@ -110,6 +110,8 @@ function initializeSchema(db: DatabaseSync): void {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       operator_number TEXT NOT NULL UNIQUE,
       operator_name TEXT NOT NULL,
+      password_pin TEXT,
+      operator_phone_number TEXT,
       default_equipment_number TEXT,
       current_job TEXT,
       current_status TEXT NOT NULL DEFAULT 'Available',
@@ -180,6 +182,21 @@ function initializeSchema(db: DatabaseSync): void {
   ensureColumn(db, "equipment", "rental_rate", "REAL");
   ensureColumn(db, "equipment", "rental_rate_unit", "TEXT NOT NULL DEFAULT 'Hourly'");
   ensureColumn(db, "jobs", "job_address", "TEXT");
+  ensureColumn(db, "operators", "password_pin", "TEXT");
+  ensureColumn(db, "operators", "operator_phone_number", "TEXT");
+  db.exec(`
+    UPDATE operators
+    SET operator_phone_number = (
+      SELECT employees.phone
+      FROM employees
+      WHERE employees.employee_number = operators.operator_number
+    )
+    WHERE EXISTS (
+      SELECT 1
+      FROM employees
+      WHERE employees.employee_number = operators.operator_number
+    );
+  `);
 }
 
 function migrateEmployeeNames(db: DatabaseSync): void {

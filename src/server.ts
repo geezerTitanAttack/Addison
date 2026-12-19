@@ -1,5 +1,6 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { DatabaseSync } from "node:sqlite";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { closeDatabase, getDatabase } from "./database.ts";
 import {
@@ -39,10 +40,14 @@ app.get("/api/:resource", (request, response, next) => {
 app.post("/api/:resource", (request, response, next) => {
   try {
     const resource = getResource(request.params.resource);
-    const body = request.params.resource === "employees"
-      ? addGeneratedEmployeeNumber(request.body)
-      : request.body;
+    let body = request.body;
+    if (request.params.resource === "employees") {
+      body = addGeneratedEmployeeNumber(body);
+    } else if (request.params.resource === "operators") {
+      body = addOperatorLookupValues(db, body);
+    }
     const values = normalizeInput(resource.columns, body);
+    validateOperatorPasswordPin(request.params.resource, values);
     const columns = Object.keys(values);
     const placeholders = columns.map(() => "?").join(", ");
     const statement = db.prepare(
@@ -51,7 +56,10 @@ app.post("/api/:resource", (request, response, next) => {
     const result = statement.run(...columns.map((column) => values[column]));
     const created = db.prepare(
       `SELECT * FROM ${resource.table} WHERE id = ?`
-    ).get(result.lastInsertRowid);
+    ).get(result.lastInsertRowid) as Record<string, unknown>;
+    if (request.params.resource === "employees") {
+      syncOperatorPhoneNumber(db, String(created.employee_number));
+    }
     response.status(201).json(created);
   } catch (error) {
     next(error);
@@ -71,10 +79,14 @@ app.put("/api/:resource/:id", (request, response, next) => {
       response.status(404).json({ error: "Record not found" });
       return;
     }
-    const body = request.params.resource === "employees"
-      ? addGeneratedEmployeeNumber(request.body, existing)
-      : request.body;
+    let body = request.body;
+    if (request.params.resource === "employees") {
+      body = addGeneratedEmployeeNumber(body, existing);
+    } else if (request.params.resource === "operators") {
+      body = addOperatorLookupValues(db, body);
+    }
     const values = normalizeInput(resource.columns, body);
+    validateOperatorPasswordPin(request.params.resource, values);
     const assignments = Object.keys(values).map((column) => `${column} = ?`).join(", ");
     const statement = db.prepare(
       `UPDATE ${resource.table} SET ${assignments}, updated_at = CURRENT_TIMESTAMP WHERE id = ?`
@@ -89,7 +101,10 @@ app.put("/api/:resource/:id", (request, response, next) => {
     }
     const updated = db.prepare(
       `SELECT * FROM ${resource.table} WHERE id = ?`
-    ).get(id);
+    ).get(id) as Record<string, unknown>;
+    if (request.params.resource === "employees") {
+      syncOperatorPhoneNumber(db, String(updated.employee_number));
+    }
     response.json(updated);
   } catch (error) {
     next(error);
@@ -221,6 +236,54 @@ type EmployeeNumberRecord = {
   employee_number: string;
   employee_last_name: string;
 };
+
+function addOperatorLookupValues(db: DatabaseSync, body: unknown): unknown {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return body;
+
+  const input = body as Record<string, unknown>;
+  const operatorNumber = typeof input.operator_number === "string"
+    ? input.operator_number.trim()
+    : "";
+  if (!operatorNumber) return body;
+
+  const employee = db.prepare(
+    "SELECT name, phone FROM employees WHERE employee_number = ?"
+  ).get(operatorNumber) as { name: string; phone: string | null } | undefined;
+  if (!employee) {
+    throw new HttpError(400, "The selected employee could not be found");
+  }
+
+  return {
+    ...input,
+    operator_name: employee.name,
+    operator_phone_number: employee.phone
+  };
+}
+
+function validateOperatorPasswordPin(
+  resourceName: string,
+  values: Record<string, string | number | null>
+): void {
+  if (resourceName !== "operators") return;
+  const pin = values.password_pin;
+  if (typeof pin !== "string" || !/^\d{6}$/.test(pin)) {
+    throw new HttpError(400, "Password PIN must be exactly six digits");
+  }
+}
+
+function syncOperatorPhoneNumber(db: DatabaseSync, employeeNumber: string): void {
+  db.prepare(`
+    UPDATE operators
+    SET operator_name = (
+      SELECT name FROM employees WHERE employee_number = ?
+    ),
+    operator_phone_number = (
+      SELECT phone FROM employees WHERE employee_number = ?
+    ),
+    updated_at = CURRENT_TIMESTAMP
+    WHERE operator_number = ?
+  `).run(employeeNumber, employeeNumber, employeeNumber);
+}
 
 function addGeneratedEmployeeNumber(
   body: unknown,

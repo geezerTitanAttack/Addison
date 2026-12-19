@@ -97,6 +97,8 @@ export const resources = {
     columns: [
       { name: "operator_number", type: "text", required: true },
       { name: "operator_name", type: "text", required: true },
+      { name: "password_pin", type: "text", required: true },
+      { name: "operator_phone_number", type: "text" },
       { name: "default_equipment_number", type: "text" },
       { name: "current_job", type: "text" },
       { name: "current_status", type: "text", required: true }

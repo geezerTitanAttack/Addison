@@ -19,6 +19,8 @@ const resources = {
     fields: [
       ["operator_number", "Operator Number", "select", true, null, "employees", ["employee_number", "name"], "employee_number", false, ["title", "Operator"]],
       ["operator_name", "Operator Name", "text", true],
+      ["password_pin", "Password PIN", "pin", true],
+      ["operator_phone_number", "Operator Phone Number", "tel"],
       ["default_equipment_number", "Default Equipment Number", "select", false, null, "equipment", "equipment_number", "equipment_number"],
       ["current_job", "Current Job", "text"],
       ["current_status", "Current Status", "select", true, ["Available", "On Job", "Off Duty", "Unavailable"]]
@@ -69,7 +71,7 @@ const resources = {
       ["employee_first_name", "Employee First Name", "text", true],
       ["employee_last_name", "Employee Last Name", "text", true],
       ["title", "Title", "text"],
-      ["phone", "Phone", "tel"],
+      ["phone", "Employee Phone Number", "tel"],
       ["email", "Email", "email"],
       ["hire_date", "Hire Date", "date"],
       ["status", "Status", "select", true, ["Active", "Inactive", "On Leave"]]
@@ -268,7 +270,9 @@ function formatValue(record, field) {
   if (type === "computed" && currentResource === "timesheets") {
     return getTimesheetLookupValue(record, name);
   }
+  if (type === "pin" && value) return "******";
   if (value === null || value === undefined || value === "") return "—";
+  if (type === "tel") return formatPhoneNumber(value);
   if (type === "number") return Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 });
   if (type === "money") {
     return Number(value).toLocaleString(undefined, {
@@ -397,6 +401,12 @@ async function openDialog(record = null) {
     } else {
       input = document.createElement("input");
       input.type = type === "computed" ? "text" : type;
+      if (type === "pin") {
+        input.type = "password";
+        input.inputMode = "numeric";
+        input.pattern = "[0-9]{6}";
+        input.maxLength = 6;
+      }
       if (type === "number") {
         input.step = currentResource === "timesheets" && name === "hours" ? "0.01" : "1";
       }
@@ -411,7 +421,7 @@ async function openDialog(record = null) {
     input.required = Boolean(required);
     input.readOnly = type === "computed" ||
       (currentResource === "timesheets" && type === "money") ||
-      (currentResource === "operators" && name === "operator_name") ||
+      (currentResource === "operators" && ["operator_name", "operator_phone_number"].includes(name)) ||
       (currentResource === "employees" && name === "employee_number");
     if (record) input.value = record[name] ?? "";
     if (type === "tel") {
@@ -436,16 +446,22 @@ async function openDialog(record = null) {
 function setupOperatorLookups(isEditing) {
   const operatorNumber = document.querySelector("#field-operator_number");
   const operatorName = document.querySelector("#field-operator_name");
-  const updateOperatorName = (preserveExisting = false) => {
+  const operatorPhone = document.querySelector("#field-operator_phone_number");
+  const updateOperator = (preserveExisting = false) => {
     const employee = optionCache.employees?.find((item) =>
       item.title === "Operator" && item.employee_number === operatorNumber.value
     );
-    if (employee) operatorName.value = employee.name ?? "";
-    else if (!preserveExisting) operatorName.value = "";
+    if (employee) {
+      operatorName.value = employee.name ?? "";
+      operatorPhone.value = formatPhoneNumber(employee.phone);
+    } else if (!preserveExisting) {
+      operatorName.value = "";
+      operatorPhone.value = "";
+    }
   };
 
-  operatorNumber.addEventListener("change", () => updateOperatorName());
-  updateOperatorName(isEditing);
+  operatorNumber.addEventListener("change", () => updateOperator());
+  updateOperator(isEditing);
 }
 
 function setupTimesheetLookups(isEditing) {
