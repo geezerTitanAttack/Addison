@@ -1,4 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 let database: DatabaseSync | undefined;
 
@@ -7,7 +9,9 @@ export function getDatabase(): DatabaseSync {
     return database;
   }
 
-  database = new DatabaseSync("addison.db");
+  const currentDirectory = dirname(fileURLToPath(import.meta.url));
+  const databasePath = join(currentDirectory, "..", "addison.db");
+  database = new DatabaseSync(databasePath);
   database.exec("PRAGMA foreign_keys = ON;");
   initializeSchema(database);
   return database;
