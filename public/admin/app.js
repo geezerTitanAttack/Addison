@@ -70,7 +70,7 @@ const resources = {
       ["employee_number", "Employee Number", "text", false],
       ["employee_first_name", "Employee First Name", "text", true],
       ["employee_last_name", "Employee Last Name", "text", true],
-      ["title", "Title", "text"],
+      ["title", "Title", "select", false, ["Executive", "Office/Dispatch", "Maintenance", "Operator"]],
       ["phone", "Employee Phone Number", "tel"],
       ["email", "Email", "email"],
       ["hire_date", "Hire Date", "date"],
@@ -396,6 +396,12 @@ async function openDialog(record = null) {
           optionElement.value = choice;
           optionElement.textContent = choice;
           input.append(optionElement);
+        }
+        if (record?.[name] && !choices.includes(record[name])) {
+          const legacyOption = document.createElement("option");
+          legacyOption.value = record[name];
+          legacyOption.textContent = record[name];
+          input.append(legacyOption);
         }
       }
     } else {
