@@ -9,7 +9,7 @@
     <script src="/app.js" defer></script>
   </head>
   <body>
-    <main class="phone" data-view="form">
+    <main class="phone" data-view="loading">
       <a class="admin-link" href="/admin">Admin</a>
       <header class="status-bar" aria-label="Status">
         <time id="status-time">9:41</time>
@@ -18,7 +18,33 @@
         </div>
       </header>
 
-      <section class="screen sign-in-screen" id="sign-in-screen">
+      <section class="screen loading-screen" id="loading-screen" aria-label="Loading">
+        <header class="loading-status-bar" aria-label="Status">
+          <time id="loading-status-time">9:41</time>
+          <img class="loading-system-indicators" src="/assets/status-indicators.svg" alt="" />
+        </header>
+        <div class="loading-logo" aria-label="Addison Equipment Rental">
+          <img class="loading-logo-script" src="/assets/addison-logo-vector.svg" alt="" />
+          <img class="loading-logo-outline" src="/assets/addison-logo-outline.svg" alt="" />
+          <img class="loading-logo-word" src="/assets/addison-logo-word.svg" alt="" />
+        </div>
+        <div class="loading-introduction">
+          <h1>Work ticket</h1>
+          <p>Fill out and get authorization</p>
+        </div>
+        <div class="loading-progress-area">
+          <div class="loading-status-row">
+            <span>Loading</span>
+            <span id="loading-percentage">72%</span>
+          </div>
+          <div class="loading-indicator" role="progressbar" aria-label="Loading application" aria-valuemin="0" aria-valuemax="100" aria-valuenow="72">
+            <span class="loading-progress"></span>
+          </div>
+        </div>
+        <div class="loading-home-indicator" aria-hidden="true"><span></span></div>
+      </section>
+
+      <section class="screen sign-in-screen" id="sign-in-screen" hidden>
         <header class="screen-heading sign-in-heading">
           <h1>Sign in</h1>
           <p>A familiar number. A secure way in.</p>
@@ -95,7 +121,14 @@
 
           <label class="field">
             <span>Job number</span>
-            <input id="job_number" name="job_number" type="text" list="job-options" placeholder="e.g. JOB-2026-001" required />
+            <select id="job_number" name="job_number" required>
+              <option value="">Select a job</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>Customer name</span>
+            <input id="customer_name" name="customer_name" type="text" placeholder="Customer" readonly />
           </label>
 
           <label class="field">
@@ -105,7 +138,6 @@
 
           <datalist id="equipment-options"></datalist>
           <datalist id="operator-options"></datalist>
-          <datalist id="job-options"></datalist>
 
           <button class="primary-button" type="submit">Authorize</button>
         </form>
@@ -131,6 +163,7 @@
               <dl><dt>Employee name</dt><dd id="review-operator">Not entered</dd></dl>
               <dl><dt>Job number</dt><dd id="review-job-number">Not entered</dd></dl>
             </div>
+            <dl><dt>Customer name</dt><dd id="review-customer-name">Not entered</dd></dl>
             <dl><dt>Equipment description</dt><dd id="review-equipment-description">Not entered</dd></dl>
             <dl><dt>Job description</dt><dd id="review-job-description">Not entered</dd></dl>
           </div>

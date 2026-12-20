@@ -1,0 +1,19 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="72" height="16" viewBox="0 0 72 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Signal, Wi-Fi and battery">
+<g id="Group">
+<path id="Vector" d="M2 10H1C0.447715 10 0 10.4477 0 11V13C0 13.5523 0.447715 14 1 14H2C2.55228 14 3 13.5523 3 13V11C3 10.4477 2.55228 10 2 10Z" fill="white"/>
+<path id="Vector_2" d="M7 7H6C5.44772 7 5 7.44772 5 8V13C5 13.5523 5.44772 14 6 14H7C7.55228 14 8 13.5523 8 13V8C8 7.44772 7.55228 7 7 7Z" fill="white"/>
+<path id="Vector_3" d="M12 4H11C10.4477 4 10 4.44772 10 5V13C10 13.5523 10.4477 14 11 14H12C12.5523 14 13 13.5523 13 13V5C13 4.44772 12.5523 4 12 4Z" fill="white"/>
+<path id="Vector_4" d="M17 1H16C15.4477 1 15 1.44772 15 2V13C15 13.5523 15.4477 14 16 14H17C17.5523 14 18 13.5523 18 13V2C18 1.44772 17.5523 1 17 1Z" fill="white"/>
+</g>
+<g id="Group_2">
+<path id="Vector_5" d="M26 5C30.6667 1 35.3333 1 40 5M29 8C31.6667 5.33333 34.3333 5.33333 37 8M32 11C32.6667 10.3333 33.3333 10.3333 34 11" stroke-width="1.7" stroke-linecap="round" stroke="white"/>
+<path id="Vector_6" d="M50 2H66C67.6569 2 69 3.34315 69 5V11C69 12.6569 67.6569 14 66 14H50C48.3431 14 47 12.6569 47 11V5C47 3.34315 48.3431 2 50 2Z" stroke-width="1.7" stroke-linecap="round" stroke="white"/>
+</g>
+<path id="Vector_7" d="M64.5 4H50.5C49.6716 4 49 4.67157 49 5.5V10.5C49 11.3284 49.6716 12 50.5 12H64.5C65.3284 12 66 11.3284 66 10.5V5.5C66 4.67157 65.3284 4 64.5 4Z" fill="white"/>
+<g id="Vector_8">
+<path d="M71 6V10Z" fill="black"/>
+<path d="M71 6V10" stroke-width="2" stroke="white"/>
+</g>
+</g>
+</svg>

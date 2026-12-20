@@ -13,6 +13,8 @@
 
 * { box-sizing: border-box; }
 
+[hidden] { display: none !important; }
+
 html, body { min-height: 100%; }
 
 body {
@@ -79,6 +81,167 @@ button { cursor: pointer; }
 .screen {
   width: 100%;
   flex: 1;
+}
+
+.loading-screen {
+  display: flex;
+  min-height: 874px;
+  flex-direction: column;
+  align-items: center;
+  background: var(--canvas);
+}
+
+.phone[data-view="loading"] > .status-bar,
+.phone[data-view="loading"] > .home-indicator,
+.phone[data-view="loading"] > .admin-link {
+  display: none;
+}
+
+.loading-status-bar {
+  display: flex;
+  width: 402px;
+  height: 281px;
+  flex: 0 0 281px;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 25px 26px 0 28px;
+}
+
+.loading-status-bar time {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 17px;
+}
+
+.loading-system-indicators {
+  display: block;
+  width: 72px;
+  height: 16px;
+}
+
+.loading-logo {
+  position: relative;
+  width: 350px;
+  height: 175px;
+  flex: 0 0 175px;
+  overflow: hidden;
+}
+
+.loading-logo img {
+  position: absolute;
+  display: block;
+  max-width: none;
+}
+
+.loading-logo-script,
+.loading-logo-outline {
+  left: 5.805px;
+  top: 30.094px;
+  width: 338.36px;
+  height: 103.557px;
+}
+
+.loading-logo-word {
+  left: 124.081px;
+  top: 127.19px;
+  width: 198.462px;
+  height: 17.716px;
+}
+
+.loading-introduction {
+  display: flex;
+  width: 402px;
+  height: 255px;
+  flex: 0 0 255px;
+  flex-direction: column;
+  gap: 5px;
+  padding: 0 35px 94px;
+  text-align: right;
+  color: white;
+}
+
+.loading-introduction h1 {
+  height: 36px;
+  margin: 0;
+  font-size: 32px;
+  font-weight: 300;
+  line-height: 36px;
+  letter-spacing: -1.5px;
+}
+
+.loading-introduction p {
+  height: 22px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 22px;
+}
+
+.loading-progress-area {
+  display: flex;
+  width: 402px;
+  height: 150px;
+  flex: 0 0 150px;
+  flex-direction: column;
+  gap: 13px;
+  padding: 53px 28px 0;
+}
+
+.loading-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--label);
+  font-size: 14px;
+  line-height: 16px;
+}
+
+.loading-status-row span:last-child {
+  text-align: right;
+}
+
+.loading-indicator {
+  width: 346px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: #e4e4d8;
+}
+
+.loading-progress {
+  display: block;
+  width: 72%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--label);
+  animation: loading-progress 3s ease forwards;
+}
+
+.loading-progress.complete {
+  width: 100% !important;
+  animation: none !important;
+}
+
+@keyframes loading-progress {
+  0% { width: 72%; }
+  100% { width: 100%; }
+}
+
+.loading-home-indicator {
+  display: flex;
+  width: 402px;
+  height: 13px;
+  flex: 0 0 13px;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 8px;
+}
+
+.loading-home-indicator span {
+  width: 134px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--label);
 }
 
 .screen-heading {
@@ -263,6 +426,7 @@ button { cursor: pointer; }
 }
 
 .field input,
+.field select,
 .field textarea,
 .input-wrap {
   width: 100%;
@@ -277,6 +441,19 @@ button { cursor: pointer; }
 .field input {
   height: 48px;
   padding: 0 14px;
+}
+
+.field select {
+  height: 48px;
+  padding: 0 14px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.field input[readonly] {
+  cursor: default;
+  color: #5e6978;
+  background: #eef0f3;
 }
 
 .field textarea {

@@ -1,4 +1,5 @@
 const phone = document.querySelector(".phone");
+const loadingScreen = document.querySelector("#loading-screen");
 const signInScreen = document.querySelector("#sign-in-screen");
 const formScreen = document.querySelector("#form-screen");
 const reviewScreen = document.querySelector("#review-screen");
@@ -9,7 +10,7 @@ const context = canvas.getContext("2d");
 const consent = document.querySelector("#authorization-consent");
 const submitButton = document.querySelector("#submit-entry");
 
-let lookup = { operators: [], jobs: [], equipment: [] };
+let lookup = { operators: [], jobs: [], equipment: [], customers: [] };
 let signed = false;
 let drawing = false;
 let entry = null;
@@ -18,27 +19,47 @@ let signedOperator = null;
 initialize();
 
 async function initialize() {
+  showLoading();
   updateStatusTime();
   window.setInterval(updateStatusTime, 30000);
   setupSignaturePad();
-  await loadLookups();
-  setupLookupLinks();
   bindEvents();
-  showSignIn();
+
+  const minimumDisplayTime = new Promise((resolve) => window.setTimeout(resolve, 3000));
+  await Promise.all([loadLookups(), minimumDisplayTime]);
+  setupLookupLinks();
+
+  const indicator = document.querySelector(".loading-progress");
+  const indicatorContainer = document.querySelector(".loading-indicator");
+  indicator.classList.add("complete");
+  indicatorContainer.setAttribute("aria-valuenow", "100");
+  document.querySelector("#loading-percentage").textContent = "100%";
+  window.setTimeout(showSignIn, 350);
+}
+
+function showLoading() {
+  loadingScreen.hidden = false;
+  signInScreen.hidden = true;
+  formScreen.hidden = true;
+  reviewScreen.hidden = true;
+  phone.dataset.view = "loading";
 }
 
 function updateStatusTime() {
-  document.querySelector("#status-time").textContent =
-    new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  const time = new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  document.querySelector("#status-time").textContent = time;
+  document.querySelector("#loading-status-time").textContent = time;
 }
 
 async function loadLookups() {
   try {
-    lookup = {
-      operators: await loadResource("operators"),
-      jobs: await loadResource("jobs"),
-      equipment: await loadResource("equipment")
-    };
+    const [operators, jobs, equipment, customers] = await Promise.all([
+      loadResource("operators"),
+      loadResource("jobs"),
+      loadResource("equipment"),
+      loadResource("customers")
+    ]);
+    lookup = { operators, jobs, equipment, customers };
   } catch (error) {
     showToast(error.message);
   }
@@ -53,7 +74,7 @@ async function loadResource(resource) {
 function setupLookupLinks() {
   fillDataList("operator-options", lookup.operators, "operator_name");
   fillDataList("equipment-options", lookup.equipment, "equipment_number");
-  fillDataList("job-options", lookup.jobs, "job_number");
+  fillJobOptions();
 
   document.querySelector("#operator_name").addEventListener("change", () => {
     const operator = lookup.operators.find(
@@ -66,7 +87,9 @@ function setupLookupLinks() {
   });
 
   document.querySelector("#equipment_number").addEventListener("change", updateEquipmentDescription);
-  document.querySelector("#job_number").addEventListener("change", updateJobDescription);
+  document.querySelector("#job_number").addEventListener("change", updateJobDetails);
+  document.querySelector("#job_number").addEventListener("input", updateJobDetails);
+  updateJobDetails();
 }
 
 function fillDataList(id, rows, field) {
@@ -77,6 +100,26 @@ function fillDataList(id, rows, field) {
     const option = document.createElement("option");
     option.value = row[field];
     list.append(option);
+  }
+}
+
+function fillJobOptions() {
+  const select = document.querySelector("#job_number");
+  select.replaceChildren();
+
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.textContent = "Select a job";
+  select.append(placeholder);
+
+  for (const job of lookup.jobs) {
+    if (!job.job_number) continue;
+    const option = document.createElement("option");
+    option.value = job.job_number;
+    option.textContent = job.job_description
+      ? `${job.job_number} - ${job.job_description}`
+      : job.job_number;
+    select.append(option);
   }
 }
 
@@ -128,7 +171,7 @@ async function signIn(event) {
     }
     if (signedOperator.current_job) {
       document.querySelector("#job_number").value = signedOperator.current_job;
-      updateJobDescription();
+      updateJobDetails();
     }
     showForm();
     showToast(`Welcome, ${signedOperator.operator_name}`);
@@ -141,6 +184,7 @@ async function signIn(event) {
 }
 
 function showSignIn() {
+  loadingScreen.hidden = true;
   signInScreen.hidden = false;
   formScreen.hidden = true;
   reviewScreen.hidden = true;
@@ -155,12 +199,18 @@ function updateEquipmentDescription() {
   }
 }
 
-function updateJobDescription() {
+function updateJobDetails() {
   const jobNumber = document.querySelector("#job_number").value.trim();
   const item = lookup.jobs.find((row) => row.job_number === jobNumber);
   if (item?.job_description) {
     document.querySelector("#job_description").value = item.job_description;
+  } else {
+    document.querySelector("#job_description").value = "";
   }
+  const customer = lookup.customers.find(
+    (row) => row.id === item?.customer_id
+  );
+  document.querySelector("#customer_name").value = customer?.customer_name ?? "";
 }
 
 function bindEvents() {
@@ -200,6 +250,8 @@ function prepareReview() {
   document.querySelector("#review-equipment-number").textContent = entry.equipment_number;
   document.querySelector("#review-operator").textContent = operatorName;
   document.querySelector("#review-job-number").textContent = entry.job_number;
+  document.querySelector("#review-customer-name").textContent =
+    document.querySelector("#customer_name").value.trim() || "Not entered";
   document.querySelector("#review-equipment-description").textContent =
     document.querySelector("#equipment_description").value.trim();
   document.querySelector("#review-job-description").textContent =
