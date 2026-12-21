@@ -210,7 +210,7 @@ button { cursor: pointer; }
 
 .loading-progress {
   display: block;
-  width: 72%;
+  width: 0;
   height: 100%;
   border-radius: inherit;
   background: var(--label);
@@ -223,7 +223,7 @@ button { cursor: pointer; }
 }
 
 @keyframes loading-progress {
-  0% { width: 72%; }
+  0% { width: 0; }
   100% { width: 100%; }
 }
 

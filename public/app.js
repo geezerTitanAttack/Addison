@@ -26,7 +26,8 @@ async function initialize() {
   bindEvents();
 
   const minimumDisplayTime = new Promise((resolve) => window.setTimeout(resolve, 3000));
-  await Promise.all([loadLookups(), minimumDisplayTime]);
+  const loadingPercentage = animateLoadingPercentage(3000);
+  await Promise.all([loadLookups(), minimumDisplayTime, loadingPercentage]);
   setupLookupLinks();
 
   const indicator = document.querySelector(".loading-progress");
@@ -35,6 +36,31 @@ async function initialize() {
   indicatorContainer.setAttribute("aria-valuenow", "100");
   document.querySelector("#loading-percentage").textContent = "100%";
   window.setTimeout(showSignIn, 350);
+}
+
+function animateLoadingPercentage(duration) {
+  const percentage = document.querySelector("#loading-percentage");
+  const indicatorContainer = document.querySelector(".loading-indicator");
+
+  return new Promise((resolve) => {
+    const startedAt = performance.now();
+
+    function update(now) {
+      const elapsed = now - startedAt;
+      const progress = Math.min(elapsed / duration, 1);
+      const value = Math.round(progress * 100);
+      percentage.textContent = `${value}%`;
+      indicatorContainer.setAttribute("aria-valuenow", String(value));
+
+      if (progress < 1) {
+        window.requestAnimationFrame(update);
+      } else {
+        resolve();
+      }
+    }
+
+    window.requestAnimationFrame(update);
+  });
 }
 
 function showLoading() {
