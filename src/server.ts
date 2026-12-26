@@ -30,11 +30,9 @@ app.post("/api/auth/operator", (request, response, next) => {
     }
 
     const input = request.body as Record<string, unknown>;
-    const phone = typeof input.phone === "string"
-      ? input.phone.replace(/\D/g, "")
-      : "";
+    const phone = normalizePhone(typeof input.phone === "string" ? input.phone : "");
     const pin = typeof input.pin === "string" ? input.pin.trim() : "";
-    if (!phone || !/^\d{6}$/.test(pin)) {
+    if (!/^\d{10}$/.test(phone) || !/^\d{6}$/.test(pin)) {
       throw new HttpError(400, "Phone number and a six-digit PIN are required");
     }
 
@@ -42,7 +40,7 @@ app.post("/api/auth/operator", (request, response, next) => {
       "SELECT * FROM operators WHERE archived_at IS NULL"
     ).all() as Array<Record<string, unknown>>;
     const operator = operators.find((row) =>
-      String(row.operator_phone_number ?? "").replace(/\D/g, "") === phone &&
+      normalizePhone(String(row.operator_phone_number ?? "")) === phone &&
       String(row.password_pin ?? "") === pin
     );
 
@@ -230,6 +228,11 @@ function getResource(value: string): (typeof resources)[ResourceName] {
     throw new HttpError(404, "Unknown data group");
   }
   return resources[value];
+}
+
+function normalizePhone(value: string): string {
+  const digits = value.replace(/\D/g, "");
+  return digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits;
 }
 
 function parseId(value: string): number {
