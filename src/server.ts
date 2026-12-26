@@ -2,6 +2,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import express, { type NextFunction, type Request, type Response } from "express";
+import { constantTimeEqual, createAuthToken, verifyAuthToken, type AuthClaims } from "./auth.ts";
 import { closeDatabase, getDatabase } from "./database.ts";
 import {
   isResourceName,
@@ -12,6 +13,15 @@ import {
 
 const app = express();
 const port = Number(process.env.PORT ?? 3000);
+const authSecret = process.env.AUTH_SECRET;
+const adminUsername = process.env.ADMIN_USERNAME;
+const adminPassword = process.env.ADMIN_PASSWORD;
+if (!authSecret || Buffer.byteLength(authSecret) < 32) {
+  throw new Error("AUTH_SECRET must be set to at least 32 bytes");
+}
+if (!adminUsername || !adminPassword || adminPassword.length < 12) {
+  throw new Error("ADMIN_USERNAME and an ADMIN_PASSWORD of at least 12 characters are required");
+}
 const currentDirectory = dirname(fileURLToPath(import.meta.url));
 const publicDirectory = join(currentDirectory, "..", "public");
 const db = getDatabase();
@@ -21,6 +31,29 @@ app.use(express.static(publicDirectory));
 
 app.get("/api/health", (_request, response) => {
   response.json({ status: "ok" });
+});
+
+app.post("/api/auth/admin", (request, response, next) => {
+  try {
+    if (!request.body || typeof request.body !== "object" || Array.isArray(request.body)) {
+      throw new HttpError(400, "A JSON object is required");
+    }
+    const input = request.body as Record<string, unknown>;
+    const username = typeof input.username === "string" ? input.username : "";
+    const password = typeof input.password === "string" ? input.password : "";
+    if (
+      !constantTimeEqual(username, adminUsername) ||
+      !constantTimeEqual(password, adminPassword)
+    ) {
+      response.status(401).json({ error: "The username or password is incorrect" });
+      return;
+    }
+    response.json({
+      token: createAuthToken({ role: "admin", sub: adminUsername }, authSecret)
+    });
+  } catch (error) {
+    next(error);
+  }
 });
 
 app.post("/api/auth/operator", (request, response, next) => {
@@ -51,21 +84,70 @@ app.post("/api/auth/operator", (request, response, next) => {
       return;
     }
 
-    response.json({
+    const profile = {
       operator_number: operator.operator_number,
       operator_name: operator.operator_name,
       default_equipment_number: operator.default_equipment_number,
       current_job: operator.current_job,
       current_status: operator.current_status
+    };
+    response.json({
+      token: createAuthToken({
+        role: "operator",
+        sub: String(operator.operator_number),
+        operatorNumber: String(operator.operator_number)
+      }, authSecret),
+      operator: profile
     });
   } catch (error) {
     next(error);
   }
 });
 
+app.use("/api", (request, response, next) => {
+  const authorization = request.get("authorization") ?? "";
+  const match = /^Bearer ([^\s]+)$/i.exec(authorization);
+  const principal = match ? verifyAuthToken(match[1], authSecret) : undefined;
+  if (!principal) {
+    response.status(401).json({ error: "Authentication is required" });
+    return;
+  }
+
+  response.locals.principal = principal;
+  if (principal.role === "admin") {
+    next();
+    return;
+  }
+  const activeOperator = db.prepare(
+    "SELECT 1 FROM operators WHERE operator_number = ? AND archived_at IS NULL"
+  ).get(principal.operatorNumber);
+  if (!activeOperator) {
+    response.status(401).json({ error: "This operator account is no longer active" });
+    return;
+  }
+
+  const apiPath = request.originalUrl.split("?")[0].replace(/^\/api\/?/, "");
+  const resource = apiPath.split("/")[0];
+  const allowedOperatorRead = request.method === "GET" &&
+    ["operators", "jobs", "equipment", "customers"].includes(resource);
+  const allowedOperatorWrite = request.method === "POST" &&
+    resource === "timesheets" &&
+    apiPath === "timesheets";
+  if (allowedOperatorRead || allowedOperatorWrite) {
+    next();
+    return;
+  }
+  response.status(403).json({ error: "This account cannot access that API action" });
+});
+
 app.get("/api/:resource", (request, response, next) => {
   try {
     const resource = getResource(request.params.resource);
+    const principal = getPrincipal(response);
+    if (principal.role === "operator") {
+      response.json(getOperatorLookup(request.params.resource, principal.operatorNumber));
+      return;
+    }
     const includeArchived = request.query.includeArchived === "true";
     const archivedClause = includeArchived ? "" : " WHERE archived_at IS NULL";
     const rows = db.prepare(
@@ -79,8 +161,12 @@ app.get("/api/:resource", (request, response, next) => {
 
 app.post("/api/:resource", (request, response, next) => {
   try {
+    const principal = getPrincipal(response);
     const resource = getResource(request.params.resource);
     let body = request.body;
+    if (principal.role === "operator" && request.params.resource === "timesheets") {
+      body = { ...(body as Record<string, unknown>), operator_number: principal.operatorNumber };
+    }
     if (request.params.resource === "employees") {
       body = addGeneratedEmployeeNumber(body);
     } else if (request.params.resource === "operators") {
@@ -230,6 +316,32 @@ function getResource(value: string): (typeof resources)[ResourceName] {
     throw new HttpError(404, "Unknown data group");
   }
   return resources[value];
+}
+
+function getPrincipal(response: Response): AuthClaims {
+  const principal: unknown = response.locals.principal;
+  if (!principal || typeof principal !== "object") {
+    throw new HttpError(401, "Authentication is required");
+  }
+  return principal as AuthClaims;
+}
+
+function getOperatorLookup(resource: string, operatorNumber: string): unknown[] {
+  if (resource === "operators") {
+    return db.prepare(`
+      SELECT operator_number, operator_name, default_equipment_number, current_job, current_status
+      FROM operators
+      WHERE operator_number = ? AND archived_at IS NULL
+    `).all(operatorNumber);
+  }
+
+  const queries: Record<string, string> = {
+    jobs: "SELECT job_number, job_description, customer_id FROM jobs WHERE archived_at IS NULL ORDER BY created_at DESC",
+    equipment: "SELECT equipment_number, description, rental_rate, rental_rate_unit, status FROM equipment WHERE archived_at IS NULL ORDER BY created_at DESC",
+    customers: "SELECT id, customer_name FROM customers WHERE archived_at IS NULL ORDER BY created_at DESC"
+  };
+  const query = queries[resource];
+  return query ? db.prepare(query).all() : [];
 }
 
 function parseId(value: string): number {
