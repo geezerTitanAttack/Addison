@@ -15,6 +15,7 @@ let signed = false;
 let drawing = false;
 let entry = null;
 let signedOperator = null;
+let lookupLinksInitialized = false;
 
 initialize();
 
@@ -27,8 +28,7 @@ async function initialize() {
 
   const minimumDisplayTime = new Promise((resolve) => window.setTimeout(resolve, 3000));
   const loadingPercentage = animateLoadingPercentage(3000);
-  await Promise.all([loadLookups(), minimumDisplayTime, loadingPercentage]);
-  setupLookupLinks();
+  await Promise.all([minimumDisplayTime, loadingPercentage]);
 
   const indicator = document.querySelector(".loading-progress");
   const indicatorContainer = document.querySelector(".loading-indicator");
@@ -78,21 +78,19 @@ function updateStatusTime() {
 }
 
 async function loadLookups() {
-  try {
-    const [operators, jobs, equipment, customers] = await Promise.all([
-      loadResource("operators"),
-      loadResource("jobs"),
-      loadResource("equipment"),
-      loadResource("customers")
-    ]);
-    lookup = { operators, jobs, equipment, customers };
-  } catch (error) {
-    showToast(error.message);
-  }
+  const [operators, jobs, equipment, customers] = await Promise.all([
+    loadResource("operators"),
+    loadResource("jobs"),
+    loadResource("equipment"),
+    loadResource("customers")
+  ]);
+  lookup = { operators, jobs, equipment, customers };
 }
 
 async function loadResource(resource) {
-  const response = await fetch(`/api/${resource}?includeArchived=false`);
+  const response = await fetch(`/api/${resource}?includeArchived=false`, {
+    headers: { Authorization: `Bearer ${signedOperator.token}` }
+  });
   if (!response.ok) throw new Error(await readError(response));
   return response.json();
 }
@@ -101,6 +99,11 @@ function setupLookupLinks() {
   fillDataList("operator-options", lookup.operators, "operator_name");
   fillDataList("equipment-options", lookup.equipment, "equipment_number");
   fillJobOptions();
+  if (lookupLinksInitialized) {
+    updateJobDetails();
+    return;
+  }
+  lookupLinksInitialized = true;
 
   document.querySelector("#operator_name").addEventListener("change", () => {
     const operator = lookup.operators.find(
@@ -188,7 +191,10 @@ async function signIn(event) {
       body: JSON.stringify({ phone, pin })
     });
     if (!response.ok) throw new Error(await readError(response));
-    signedOperator = await response.json();
+    const result = await response.json();
+    signedOperator = { ...result.operator, token: result.token };
+    await loadLookups();
+    setupLookupLinks();
     document.querySelector("#operator_name").value = signedOperator.operator_name ?? "";
     if (signedOperator.default_equipment_number) {
       document.querySelector("#equipment_number").value =
@@ -202,6 +208,7 @@ async function signIn(event) {
     showForm();
     showToast(`Welcome, ${signedOperator.operator_name}`);
   } catch (error) {
+    signedOperator = null;
     showToast(error.message);
   } finally {
     signInButton.disabled = false;
@@ -393,7 +400,10 @@ async function submitEntry() {
   try {
     const response = await fetch("/api/timesheets", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${signedOperator.token}`
+      },
       body: JSON.stringify(entry)
     });
     if (!response.ok) throw new Error(await readError(response));

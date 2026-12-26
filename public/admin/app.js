@@ -167,15 +167,82 @@ const formFields = document.querySelector("#form-fields");
 const closeDialog = document.querySelector("#close-dialog");
 const cancelDialog = document.querySelector("#cancel-dialog");
 const toast = document.querySelector("#toast");
+const authScreen = document.querySelector("#auth-screen");
+const adminLoginForm = document.querySelector("#admin-login-form");
+const authError = document.querySelector("#auth-error");
+const appSidebar = document.querySelector("#app-sidebar");
+const appMain = document.querySelector("#app-main");
 
 let currentResource = "equipment";
 let records = [];
 let optionCache = {};
+let authToken = sessionStorage.getItem("addisonAdminToken") ?? "";
 
-buildNavigation();
-selectResource("equipment");
+adminLoginForm.addEventListener("submit", signIn);
+document.querySelector("#logout-button").addEventListener("click", signOut);
+if (authToken) void resumeSession();
+
+async function signIn(event) {
+  event.preventDefault();
+  authError.textContent = "";
+  const form = new FormData(adminLoginForm);
+  try {
+    const response = await fetch("/api/auth/admin", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        username: form.get("username"),
+        password: form.get("password")
+      })
+    });
+    if (!response.ok) throw new Error(await readError(response));
+    const result = await response.json();
+    authToken = result.token;
+    sessionStorage.setItem("addisonAdminToken", authToken);
+    await showAdmin();
+  } catch (error) {
+    authError.textContent = error.message;
+  }
+}
+
+async function resumeSession() {
+  try {
+    const response = await apiFetch("/api/equipment");
+    if (!response.ok) throw new Error(await readError(response));
+    await showAdmin();
+  } catch {
+    signOut();
+  }
+}
+
+async function showAdmin() {
+  authScreen.hidden = true;
+  appSidebar.hidden = false;
+  appMain.hidden = false;
+  buildNavigation();
+  await selectResource("equipment");
+}
+
+function signOut() {
+  authToken = "";
+  sessionStorage.removeItem("addisonAdminToken");
+  appSidebar.hidden = true;
+  appMain.hidden = true;
+  authScreen.hidden = false;
+  adminLoginForm.reset();
+  authError.textContent = "";
+}
+
+async function apiFetch(url, options = {}) {
+  const headers = new Headers(options.headers ?? {});
+  if (authToken) headers.set("Authorization", `Bearer ${authToken}`);
+  const response = await fetch(url, { ...options, headers });
+  if (response.status === 401) signOut();
+  return response;
+}
 
 function buildNavigation() {
+  navigation.replaceChildren();
   const groups = ["Administration", "Equipment", "Operators", "Customers", "Jobs"];
   for (const group of groups) {
     const heading = document.createElement("p");
@@ -207,7 +274,7 @@ async function selectResource(key) {
 
 async function loadRecords() {
   try {
-    const response = await fetch(`/api/${currentResource}?includeArchived=${showArchived.checked}`);
+    const response = await apiFetch(`/api/${currentResource}?includeArchived=${showArchived.checked}`);
     if (!response.ok) throw new Error(await readError(response));
     records = await response.json();
     if (currentResource === "timesheets") {
@@ -506,7 +573,7 @@ function setupTimesheetLookups(isEditing) {
 
 async function loadOptions(source) {
   if (optionCache[source]) return;
-  const response = await fetch(`/api/${source}?includeArchived=true`);
+  const response = await apiFetch(`/api/${source}?includeArchived=true`);
   if (!response.ok) throw new Error(await readError(response));
   optionCache[source] = await response.json();
 }
@@ -530,7 +597,7 @@ recordForm.addEventListener("submit", async (event) => {
   }
 
   try {
-    const response = await fetch(
+    const response = await apiFetch(
       `/api/${currentResource}${id ? `/${id}` : ""}`,
       {
         method: id ? "PUT" : "POST",
@@ -550,7 +617,7 @@ recordForm.addEventListener("submit", async (event) => {
 
 async function changeArchive(id, action) {
   try {
-    const response = await fetch(`/api/${currentResource}/${id}/${action}`, { method: "POST" });
+    const response = await apiFetch(`/api/${currentResource}/${id}/${action}`, { method: "POST" });
     if (!response.ok) throw new Error(await readError(response));
     optionCache = {};
     await loadRecords();
@@ -563,7 +630,7 @@ async function changeArchive(id, action) {
 async function deleteRecord(id) {
   if (!window.confirm("Delete this record permanently? This cannot be undone.")) return;
   try {
-    const response = await fetch(`/api/${currentResource}/${id}`, { method: "DELETE" });
+    const response = await apiFetch(`/api/${currentResource}/${id}`, { method: "DELETE" });
     if (!response.ok) throw new Error(await readError(response));
     optionCache = {};
     await loadRecords();
