@@ -6,7 +6,7 @@
   "scripts": {
     "build": "tsc",
     "test": "npm run build && node --test",
-    "start": "node dist/server.js",
+    "start": "node --env-file-if-exists=.env.local dist/server.js",
     "dev": "node src/server.ts"
   },
   "dependencies": {

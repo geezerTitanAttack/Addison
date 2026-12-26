@@ -1,4 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 let database: DatabaseSync | undefined;
 
@@ -7,9 +9,9 @@ export function getDatabase(): DatabaseSync {
     return database;
   }
 
-  // Store the database in /private so it persists across restarts and redeploys.
-  // The app directory is read-only in production; /private is durable persistent storage.
-  const databasePath = "/private/addison.db";
+  const projectDirectory = join(dirname(fileURLToPath(import.meta.url)), "..");
+  const databasePath = process.env.ADDISON_DB_PATH ??
+    join(projectDirectory, "addison.db");
   database = new DatabaseSync(databasePath);
   database.exec("PRAGMA foreign_keys = ON;");
   initializeSchema(database);
